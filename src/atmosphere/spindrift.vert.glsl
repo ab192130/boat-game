@@ -32,7 +32,7 @@ void main() {
   alpha *= smoothstep(1.25,3.4,dist)*(1.-smoothstep(88.,145.,dist/extent));
   float seed=fract(sin(appearance.z*165.31)*17.234);
   float bright = (.156+.145*smoothstep(.28,5.2,p.y-uHull.y)+.13*windage)*(.62+seed*.81);
-  float lamp = exp(-.63*length(p-uStern)) + .47*exp(-.67*length(p-uDeckR)) + .47*exp(-.67*length(p-uDeckL));
+  float lamp = (1. - uToon) * exp(-.63*length(p-uStern)) + .47*exp(-.67*length(p-uDeckR)) + .47*exp(-.67*length(p-uDeckL));
   vec3 color = bright * vec3(.64,.777,1.) + uFlash*whiteFlash*.326 + incandescent*lamp*.39;
   color += searchColor*searchlight(p)*.56;
   #ifndef PLUME

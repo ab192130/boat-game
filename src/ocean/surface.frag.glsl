@@ -169,6 +169,17 @@ void main() {
   // Toon day: no noisy self-shadowing of the ripples, only the ship's shade.
   float shade = mix(.49 + .58*shadow, .97, uToon);
   water *= shade*(.55+.45*vLight)*(1.-.78*shipShadow);
+  // Toon: the tug casts a soft shadow on the water away from the sun (or
+  // moon), so it sits in the sea instead of on it. An ellipse the size of
+  // the hull, shifted along the light by the height of the cabin.
+  if (uToon > .5) {
+    vec3 lightD = uLight;
+    vec2 castP = hullSpace(vWorld.xz + lightD.xz / max(lightD.y, .25) * 1.6);
+    float ell = length(castP / vec2(2.3, 5.3));
+    float cabinS = length((castP - vec2(0., -.4)) / vec2(1.4, 1.8));
+    float drop = max(1. - smoothstep(.75, 1.05, ell), (1. - smoothstep(.7, 1.1, cabinS)) * .8);
+    water *= 1. - drop * mix(.25, .42, smoothstep(.05, .5, uDay));
+  }
 
   // The breakup mask advects with the choppy displacement. Fine foam decays
   // faster than the long windrows left behind the large breaking fronts.
@@ -363,7 +374,8 @@ void main() {
     water = nightFoam;
   }
   // Moving bronze highlights from deck floods, wash lights and lit windows.
-  if (dist < 106.) {
+  // The toy tug carries none of the steel boat's floods and stern lamps.
+  if (dist < 106. && uToon < .5) {
     float glow = lamp(uDeckL - vWorld,normal,eye) + lamp(uDeckR - vWorld,normal,eye);
     glow += .58 * lamp(uStern - vWorld,normal,eye) + .29 * lamp(uCabin - vWorld,normal,eye);
     float d = length(vWorld - uStern);

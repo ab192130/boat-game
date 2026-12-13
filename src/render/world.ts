@@ -76,6 +76,8 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     uLineCalm: { value: 0.8 },
     uLineReach: { value: 2000 },
     uLineClear: { value: 120 },
+    uGrade: { value: 1 },
+    uOutline: { value: 1 },
     uRayStrength: { value: 1 },
     uRayLength: { value: 0.9 },
     uRayStyle: { value: 0 },

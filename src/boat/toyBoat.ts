@@ -1,4 +1,4 @@
-import { Box3, DoubleSide, FrontSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector3 } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Vessel } from '../simulation/vessel.ts'
@@ -157,7 +157,42 @@ export function makeToyBoat(world: World) {
         vec3 sky = mix(vec3(.16,.2,.3), vec3(.34,.48,.72), n.y * .5 + .5) * mix(.22, 1., day);
         vec3 color = albedo * (keyCol * key + sky);
         color += albedo * .1 * pow(1. - max(0., dot(n, normalize(cameraPosition - vWorld))), 3.);
+        // Contact with the sea: wet, darker wood just above the waterline,
+        // and turquoise light bounced up from the water onto the hull's
+        // lower, downward-facing sides.
+        float above = vWorld.y - uHull.y;
+        float wet = 1. - smoothstep(.05, .55, above);
+        color *= 1. - .28 * wet;
+        float bounce = (1. - smoothstep(0., 1.6, above)) * (.4 + .6 * max(0., -n.y) + .3 * (1. - abs(n.y)));
+        color += albedo * vec3(.02, .2, .24) * bounce * mix(.25, 1., day);
         gl_FragColor = vec4(air(color, normalize(vWorld - cameraPosition), length(cameraPosition - vWorld)), 1.);
+      }`,
+  })
+  // Drawn outline, kept about the same width on screen at any distance.
+  const outline = new ShaderMaterial({
+    uniforms: world,
+    side: BackSide,
+    vertexShader: `
+      uniform float uOutline, uDay;
+      void main() {
+        vec3 w = (modelMatrix * vec4(position, 1.)).xyz;
+        vec3 n = normalize(mat3(modelMatrix) * normal);
+        // Thinner at night, where a line reads louder than the dim boat.
+        float width = uOutline * mix(.55, 1., smoothstep(.05, .5, uDay));
+        w += n * width * .0022 * length(cameraPosition - w);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+      }`,
+    fragmentShader:
+      common +
+      `
+      uniform float uOutline;
+      void main() {
+        if (uOutline < .01) discard;
+        // Warm walnut ink by day, a deep blue-brown by night.
+        // Always darker than the darkest wood it frames: the auto exposure and
+        // the grade's lifted blacks raise it, so night ink sits near black.
+        vec3 ink = mix(vec3(.004,.005,.008), vec3(.13,.075,.04), smoothstep(.05, .5, uDay));
+        gl_FragColor = vec4(ink, 1.);
       }`,
   })
   const group = new Group()
@@ -178,13 +213,23 @@ export function makeToyBoat(world: World) {
     const centre = box.getCenter(new Vector3())
     // Sit it high enough that the tyre fenders clear the water, as drawn.
     model.position.set(-centre.x, -0.85 - box.min.y, (TOY_BOW + TOY_STERN) / 2 - centre.z)
+    const meshes: Mesh[] = []
     model.traverse((o) => {
-      if (o instanceof Mesh) {
-        const map = o.material.map as Texture | null
+      if (o instanceof Mesh) meshes.push(o)
+    })
+    // Outline shells are added after the walk, so it never visits them.
+    for (const o of meshes) {
+      {
+        const map = (o.material as { map?: Texture | null }).map ?? null
         if (map) map.colorSpace = SRGBColorSpace
         o.material = toon(map ?? undefined)
+        // Inverted-hull outline: the same mesh pushed out along its normals,
+        // drawing only back faces in a warm dark brown.
+        const shell = new Mesh(o.geometry, outline)
+        shell.renderOrder = -1
+        o.add(shell)
       }
-    })
+    }
     group.remove(built)
     group.add(model)
   })

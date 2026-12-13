@@ -48,6 +48,9 @@ export function debugPanel(game: {
     <label>Calm lines <input data-ray="uLineCalm" type="range" min="0" max="1" step="0.01" value="0.8"> <span></span></label>
     <label>Line reach <input data-ray="uLineReach" type="range" min="100" max="2000" step="10" value="2000"> <span></span></label>
     <label>Clear round boat <input data-ray="uLineClear" type="range" min="0" max="120" step="1" value="120"> <span></span></label>
+    <b>Grade</b>
+    <label>Storybook <input data-ray="uGrade" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <label>Outline <input data-ray="uOutline" type="range" min="0" max="3" step="0.05"> <span></span></label>
     <b>Sun rays</b>
     <label>Strength <input data-ray="uRayStrength" type="range" min="0" max="3" step="0.05"> <span></span></label>
     <label>Length <input data-ray="uRayLength" type="range" min="0.9" max="0.995" step="0.001"> <span></span></label>
