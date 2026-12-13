@@ -197,8 +197,8 @@ export class WakeTrail {
         void main() {
           float ink = texture2D(uStroke, vTrail).a;
           // Same near-white as the drawn foam on the water, lit by the day.
-          vec3 col = vec3(.93,.97,.98) * (.35 + .65 * uDay);
-          float day = uToon * smoothstep(.15, .5, uDay);
+          vec3 col = toonFoamColor();
+          float day = uToon;
           float a = ink * vFade * day;
           if (a < .01) discard;
           gl_FragColor = vec4(col, a);

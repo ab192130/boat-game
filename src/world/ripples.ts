@@ -16,6 +16,7 @@ import type { World } from '../render/world.ts'
 import type { Vessel } from '../simulation/vessel.ts'
 import common from '../render/common.glsl?raw'
 import { HULL_PROFILE, hullPoint } from '../boat/hull.ts'
+import { TOY_BOW, TOY_PROFILE, TOY_STERN, toyHullPoint } from '../boat/toyBoat.ts'
 import { randomStream, TAU } from '../simulation/math.ts'
 
 // Stylised ripple rings, drawn the way painted-look games do it: a flat decal
@@ -75,6 +76,7 @@ export class Ripples {
   readonly group = new Group()
   private rings: Ring[] = []
   private outline: Waterline
+  private toon: { value: number }
   private readonly base: Float32Array
   private next = 0
   private turn = 0
@@ -116,10 +118,10 @@ export class Ripples {
             float ink = smoothstep(.22, .22 + fwidth(lump) * 2.5 + .04, lump);
             // Fade in quickly, then out as the ring spreads.
             float fade = smoothstep(0., .12, uLife) * (1. - smoothstep(.45, 1., uLife));
-            float day = uToon * smoothstep(.15, .5, uDay);
+            float day = uToon;
             float a = ink * fade * day * .9;
             if (a < .01) discard;
-            gl_FragColor = vec4(vec3(.93,.97,.98) * (.35 + .65 * uDay), a);
+            gl_FragColor = vec4(toonFoamColor(), a);
           }`,
       })
       const mesh = new Mesh(template.clone(), material)
@@ -130,6 +132,7 @@ export class Ripples {
       this.rings.push({ mesh, material, born: -1e9, x: 0, z: 0, heading: 0 })
     }
     this.outline = new Waterline(world)
+    this.toon = world.uToon
     this.group.add(this.outline.mesh)
   }
 
@@ -147,6 +150,7 @@ export class Ripples {
       this.next = time + PERIOD
     }
     if (speed >= 1.5) this.next = Math.min(this.next, time + 0.4)
+    this.outline.hull = this.toon.value > 0.5 ? TOY : STEEL
     this.outline.update(vessel, sea, time, speed)
     for (const ring of this.rings) {
       const life = (time - ring.born) / LIFE
@@ -182,10 +186,12 @@ export class Ripples {
 // crosses the sea surface. Stations wholly clear of the water (a bow lifted
 // on a swell) have no contact, and the line breaks there.
 const STATIONS = 44
-const BOW = -6.76,
-  STERN = 6.26
+// The steel boat's hull, or the toy tug's in the toon style.
+const STEEL = { point: hullPoint, profile: HULL_PROFILE, bow: -6.76, stern: 6.26 }
+const TOY = { point: toyHullPoint, profile: TOY_PROFILE, bow: TOY_BOW, stern: TOY_STERN }
 
 class Waterline {
+  hull = STEEL
   readonly mesh: Mesh
   private readonly count: number
   private readonly p = new Vector3()
@@ -254,10 +260,10 @@ class Waterline {
           float edge = body - (1. - bub) * .55;
           float aa = fwidth(edge) * 2.5 + .02;
           float ink = smoothstep(0., aa, edge) * smoothstep(.2, .8, vTouch);
-          float day = uToon * smoothstep(.15, .5, uDay);
+          float day = uToon;
           float a = ink * uAlpha * day * .95;
           if (a < .01) discard;
-          gl_FragColor = vec4(vec3(.93,.97,.98) * (.35 + .65 * uDay), a);
+          gl_FragColor = vec4(toonFoamColor(), a);
         }`,
     })
     this.mesh = new Mesh(geometry, material)
@@ -268,13 +274,14 @@ class Waterline {
 
   // World position of a hull skin point.
   private world(vessel: Vessel, side: number, z: number, w: number, h: number) {
-    const [x, y, zz] = hullPoint(side, z, w, h)
+    const [x, y, zz] = this.hull.point(side, z, w, h)
     return this.p.set(x, y, zz).applyQuaternion(vessel.attitude).add(vessel.position)
   }
 
   // Contact point at one station, or false if the section is clear of the sea.
   private contact(vessel: Vessel, sea: Sea, side: number, z: number, k: number) {
-    let prev = this.world(vessel, side, z, HULL_PROFILE[0][0], HULL_PROFILE[0][1])
+    const profile = this.hull.profile
+    let prev = this.world(vessel, side, z, profile[0][0], profile[0][1])
     let px = prev.x,
       py = prev.y,
       pz = prev.z,
@@ -286,8 +293,8 @@ class Waterline {
       this.cz[k] = pz
       return true
     }
-    for (let j = 1; j < HULL_PROFILE.length; j++) {
-      const q = this.world(vessel, side, z, HULL_PROFILE[j][0], HULL_PROFILE[j][1])
+    for (let j = 1; j < profile.length; j++) {
+      const q = this.world(vessel, side, z, profile[j][0], profile[j][1])
       const d = q.y - sea.height(q.x, q.z)
       if (d <= 0) {
         const t = pd / (pd - d)
@@ -323,7 +330,8 @@ class Waterline {
       const starboard = i < STATIONS
       const t = starboard ? i / (STATIONS - 1) : (i - STATIONS) / (STATIONS - 1)
       // Starboard runs stern to bow, port bow to stern.
-      const z = starboard ? STERN - (STERN - BOW) * t : BOW + (STERN - BOW) * t
+      const { bow, stern } = this.hull
+      const z = starboard ? stern - (stern - bow) * t : bow + (stern - bow) * t
       this.station[i] = z
       this.ok[i] = this.contact(vessel, sea, starboard ? 1 : -1, z, i) ? 1 : 0
     }

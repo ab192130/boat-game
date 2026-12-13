@@ -108,7 +108,7 @@ void main() {
   // Painted sea: drop the fine ripple detail that reads as photographic
   // noise; keep the swell shapes so the water reads as broad soft forms.
   // In full toon daylight only the long swell remains: calm painted water.
-  if (uToon > .5) slope = mix(slope, n0 * .7 + vRogue.xy, mix(.8, .96, smoothstep(.3, .8, uDay)) * uDay);
+  if (uToon > .5) slope = mix(slope, n0 * .7 + vRogue.xy, mix(.8, .96, smoothstep(.3, .8, uDay)));
   vec3 normal = normalize(vec3(slope.x,1.,slope.y));
   normal = normalize(normal+eye*(.27*grazing*max(0.,.174-dot(normal,eye))));
   float noV = sat(dot(normal,eye));
@@ -133,7 +133,7 @@ void main() {
     // By day the lift is laid in as flat painted bands with soft seams.
     float lb = smoothstep(.35, .9, lift) * 3.;
     float banded = (floor(lb) + smoothstep(.75, 1., fract(lb))) / 3.;
-    scatter = mix(deepC, tealC, mix(smoothstep(.35, .9, lift), banded, uDay)) * (1. + uFlash * 1.5);
+    scatter = mix(deepC, tealC, banded) * (1. + uFlash * 1.5);
     // Light glowing through thin crests: the signature stylised-sea band.
     scatter += uDay * vec3(.02,.28,.32) * smoothstep(.45, .95, top) * (.4 + .6*back);
     vec3 skyUp = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.16,.4,.72), uDay);
@@ -167,7 +167,7 @@ void main() {
   }
   vec3 water = mix(scatter,mirror,fresnel) + whiteFlash*(sun+strike)*(.09+fresnel);
   // Toon day: no noisy self-shadowing of the ripples, only the ship's shade.
-  float shade = mix(.49 + .58*shadow, .97, uToon * uDay);
+  float shade = mix(.49 + .58*shadow, .97, uToon);
   water *= shade*(.55+.45*vLight)*(1.-.78*shipShadow);
 
   // The breakup mask advects with the choppy displacement. Fine foam decays
@@ -291,14 +291,14 @@ void main() {
   // The night and storm keep the full painted foam; the relative toon foam
   // takes over as the day comes up.
   vec3 nightFoam = mix(water,bubbles,foam*.93);
-  if (dayK() > 0.) {
+  if (uToon > .5) {
     // Toon foam is set relative to the scene, not as a fixed white: the water
     // lifted towards the horizon sky, lighter on the side facing the sun.
     // So it is always a step brighter than the water beneath it, and it
     // follows day, sunset, night and rain without its own colour.
     vec3 skyRef = toonHorizon(normalize(vec3(-eye.x, 0., -eye.z) + 1e-4));
     // Near white in clear sun, pulled to the sky colour as the light falls.
-    vec3 white = vec3(.93,.97,.98) * (.75 + .25 * foamLit) * (.35 + .65 * uDay);
+    vec3 white = toonFoamColor() * (.75 + .25 * foamLit);
     vec3 lifted = mix(water, mix(skyRef, white, .35 + .45 * uClear), uFoamLift);
     lifted *= 1. - .46 * shipShadow;
     // Each kind of foam has its own opacity; rogue walls count as crest.
@@ -358,7 +358,7 @@ void main() {
     cover = max(cover, crestLines * uFoamCrest * 1.5);
     // Full drawn style once there is real daylight; the night foam only
     // returns through dusk.
-    water = mix(nightFoam, mix(water, lifted, cover), uToon * smoothstep(.15, .5, uDay));
+    water = mix(water, lifted, cover);
   } else {
     water = nightFoam;
   }

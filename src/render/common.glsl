@@ -78,6 +78,9 @@ vec3 sunTint() {
   return mix(vec3(1.5,.6,.28), vec3(1.45,1.3,1.08), smoothstep(.03, .35, uSunDir.y));
 }
 float dayK() { return uToon * uDay; }
+// Drawn (toon) foam colour: near white by day, a dim moonlit blue-grey at
+// night so the auto exposure never blows it up to glowing white.
+vec3 toonFoamColor() { return mix(vec3(.36,.45,.58) * .55, vec3(.93,.97,.98), smoothstep(.05, .5, uDay)); }
 // Set each frame from the daylight (see sunDirection in main.ts).
 vec3 daySunDir() { return uSunDir; }
 vec3 dayLitShadow(vec3 albedo, vec3 n, float occlusion, float shadow) {

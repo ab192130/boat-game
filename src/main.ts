@@ -5,6 +5,7 @@ import { rain } from './atmosphere/rain.ts'
 import { makeSky } from './atmosphere/sky.ts'
 import { Spray } from './atmosphere/spray.ts'
 import { makeBoat } from './boat/boat.ts'
+import { makeToyBoat } from './boat/toyBoat.ts'
 import { Depth } from './depth/depth.ts'
 import { Ocean } from './ocean/grid.ts'
 import { Lens } from './render/post.ts'
@@ -135,6 +136,10 @@ async function launch() {
   const depth = new Depth(world, hdr, compact)
   const vessel = new Vessel()
   const boat = makeBoat(world)
+  // The toon style sails the wooden toy tug; the realistic style keeps the
+  // steel boat. Only the boat's own parts swap: people on deck stay.
+  const toyBoat = makeToyBoat(world)
+  const steelParts = [...boat.group.children]
   const spray = new Spray(world, compact)
   const options = new URLSearchParams(location.search)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -187,7 +192,7 @@ async function launch() {
   const trail = new WakeTrail(world)
   const ripples = new Ripples(world)
   scene.add(trail.group, ripples.group)
-  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, spray.group, storm.mesh, rainfall)
+  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, toyBoat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -286,6 +291,10 @@ async function launch() {
           vessel.followWave(ocean.sea)
         }
         boat.update(vessel, time, renderer)
+        toyBoat.update(vessel)
+        const toy = world.uToon.value > 0.5
+        toyBoat.group.visible = toy
+        for (const part of steelParts) part.visible = !toy
         islands.update(time)
         wreck.update(time, ocean.sea)
         showDial(night.time)
