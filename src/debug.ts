@@ -1,4 +1,5 @@
 import type { Lightning } from './atmosphere/lightning.ts'
+import type { Chase } from './simulation/camera.ts'
 import type { Weather } from './atmosphere/weather.ts'
 import type { Night } from './simulation/night.ts'
 import type { Vessel } from './simulation/vessel.ts'
@@ -15,10 +16,11 @@ export function debugPanel(game: {
   weather: Weather
   archipelago: Archipelago
   world: World
+  camera: Chase
   start: { x: number; z: number }
 }) {
   if (!import.meta.env.DEV && !new URLSearchParams(location.search).has('debug')) return () => {}
-  const { night, vessel, storm, weather, archipelago, start, world } = game
+  const { night, vessel, storm, weather, archipelago, start, world, camera } = game
   const panel = document.createElement('div')
   panel.id = 'debug'
   panel.hidden = !new URLSearchParams(location.search).has('debug')
@@ -34,6 +36,9 @@ export function debugPanel(game: {
     <label>Wind <input id="dbg-wind" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
     <label>Clouds <input id="dbg-clouds" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
     <div id="dbg-presets"></div>
+    <b>Camera</b>
+    <label>Look down <input id="dbg-ctilt" type="range" min="0" max="0.9" step="0.01" value="0"> <span></span></label>
+    <label>Distance <input id="dbg-crange" type="range" min="0.6" max="2.5" step="0.01" value="1"> <span></span></label>
     <b>Foam</b>
     <label>Lift <input data-ray="uFoamLift" type="range" min="0" max="1" step="0.01"> <span></span></label>
     <label>Crests <input data-ray="uFoamCrest" type="range" min="0" max="1" step="0.01"> <span></span></label>
@@ -82,6 +87,23 @@ export function debugPanel(game: {
   }
   if (params.has('clouds')) weather.clouds = Number(params.get('clouds'))
   // ?hold: start with the boat held still (as when taking people aboard).
+  // Camera trial: ?view=tilt,range (e.g. 0.5,1.6) for a higher toy-world view.
+  const ctilt = panel.querySelector<HTMLInputElement>('#dbg-ctilt')!
+  const crange = panel.querySelector<HTMLInputElement>('#dbg-crange')!
+  if (params.has('view')) {
+    const [t, r] = params.get('view')!.split(',').map(Number)
+    ctilt.value = String(t || 0)
+    crange.value = String(r || 1)
+  }
+  const showCam = () => {
+    camera.viewTilt = Number(ctilt.value)
+    camera.viewRange = Number(crange.value)
+    ctilt.nextElementSibling!.textContent = ctilt.value
+    crange.nextElementSibling!.textContent = crange.value
+  }
+  ctilt.addEventListener('input', showCam)
+  crange.addEventListener('input', showCam)
+  showCam()
   if (params.has('hold')) {
     vessel.hold = true
     vessel.speed = 0

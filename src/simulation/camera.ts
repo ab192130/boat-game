@@ -20,6 +20,10 @@ export class Chase {
   private track = 0
   private height = 0
   private started = false
+  // Debug: extra downward look (rad) and extra distance, for trying a higher
+  // three-quarter view like the toy-world reference. 0 keeps the default.
+  viewTilt = 0
+  viewRange = 1
 
   resize(aspect: number) {
     this.camera.aspect = aspect
@@ -58,8 +62,9 @@ export class Chase {
     this.currentRange = damp(this.currentRange, this.range, 11, dt)
     this.track = damp(this.track, boat.heading, 4.8, dt)
     const a = this.currentYaw - this.track
-    const d = this.currentRange * clamp(0.52 / camera.aspect, 1, 1.5)
-    const dist = d * Math.cos(this.currentTilt)
+    const d = this.currentRange * this.viewRange * clamp(0.52 / camera.aspect, 1, 1.5)
+    const tilt = Math.min(1.31, this.currentTilt + this.viewTilt)
+    const dist = d * Math.cos(tilt)
     const x = boat.position.x + dist * Math.sin(a)
     const z = boat.position.z + dist * Math.cos(a)
     const carrier = sea.rogue?.height(boat.position.x, boat.position.z) ?? 0
@@ -67,7 +72,7 @@ export class Chase {
     if (!this.started) this.height = base
     this.height = damp(this.height, base, 5.7, dt)
     const targetY = carrier + 2.53 + 0.55 * this.height + 0.45 * base
-    const cameraY = carrier + 2.53 + this.height * 0.81 + d * Math.sin(this.currentTilt)
+    const cameraY = carrier + 2.53 + this.height * 0.81 + d * Math.sin(tilt)
     const floor = sea.height(x, z) + 1.04
     let safety = floor
     for (let i = 1; i <= 6; i++) {

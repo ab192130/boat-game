@@ -15,7 +15,7 @@ import { Encounters } from './simulation/encounters.ts'
 import { Night, type Result, nightWrecks } from './simulation/night.ts'
 import { Vessel } from './simulation/vessel.ts'
 import { homeWaters } from './world/archipelago.ts'
-import { islandHeight, makeIslands, shoreTexture } from './world/island.ts'
+import { islandHeight, makeIslands, shoreDistanceTexture, shoreTexture } from './world/island.ts'
 import { loadIslandProps } from './world/props.ts'
 import { makeWreck } from './world/wreck.ts'
 import { debugPanel } from './debug.ts'
@@ -143,6 +143,7 @@ async function launch() {
   world.uLee.value.set(archipelago.leeX, archipelago.leeZ)
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
   world.uShore.value = shoreTexture(archipelago.isles)
+  world.uShoreSdf.value = shoreDistanceTexture(archipelago.isles)
   const islands = makeIslands(archipelago, world)
   // Palms and rocks load in the background; the game never waits on them.
   let props: Parameters<typeof islands.bake>[2] | null = null
@@ -207,7 +208,7 @@ async function launch() {
     canvas.focus({ preventScroll: true })
   })
   resultPanel.addEventListener('click', again)
-  const debug = debugPanel({ night, vessel, storm, weather, archipelago, world, start: { x: -57, z: -9.12 } })
+  const debug = debugPanel({ night, vessel, storm, weather, archipelago, world, camera, start: { x: -57, z: -9.12 } })
   events.update(0, vessel.position)
   for (let i = 6; i > 0; i--) ocean.sea.update(startTime - 0.6 - i * 0.18, 0.18)
   for (let i = 11; i >= 0; i--) {

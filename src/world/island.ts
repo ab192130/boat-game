@@ -291,6 +291,84 @@ export function shoreTexture(isles: readonly Isle[]) {
   return texture
 }
 
+// A true distance field to each coastline, baked once for the sea shader.
+// The polar shore table only gives the radial gap to the coast, which bends
+// shallows and surf into crude rings round bays and headlands; this field is
+// the real nearest distance, blurred so its contours read as soft water.
+// Four tiles side by side, one per island; each tile spans the island's
+// shoreExtent() in every direction. Encoded as (d + SDF_NEAR) / SDF_RANGE.
+export const SDF_TILE = 256
+export const SDF_NEAR = 40
+export const SDF_RANGE = 280
+// Keep in sync with sdfExtent() in surface.frag.glsl.
+export const shoreExtent = (isle: Isle) => isle.radius * 1.6 + 200
+
+export function shoreDistanceTexture(isles: readonly Isle[]) {
+  const n = SDF_TILE
+  const data = new Uint8Array(n * 4 * n * 4)
+  isles.forEach((isle, tile) => {
+    if (tile >= 4) return
+    const extent = shoreExtent(isle)
+    // Coastline as a closed polyline, matching isleShore()'s .92 factor.
+    const coast: number[] = []
+    const steps = 360
+    for (let j = 0; j < steps; j++) {
+      const a = ((j + 0.5) / steps - 0.5) * TAU
+      const r = isle.radius * shoreFactor(isle, a) * 0.92
+      coast.push(Math.cos(a) * r, Math.sin(a) * r)
+    }
+    const field = new Float32Array(n * n)
+    for (let py = 0; py < n; py++) {
+      for (let px = 0; px < n; px++) {
+        const x = ((px + 0.5) / n - 0.5) * 2 * extent
+        const y = ((py + 0.5) / n - 0.5) * 2 * extent
+        let best = Infinity
+        for (let j = 0; j < steps; j++) {
+          const ax = coast[j * 2],
+            ay = coast[j * 2 + 1]
+          const k = ((j + 1) % steps) * 2
+          const bx = coast[k] - ax,
+            by = coast[k + 1] - ay
+          const t = Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by)))
+          const dx = x - ax - bx * t,
+            dy = y - ay - by * t
+          const d = dx * dx + dy * dy
+          if (d < best) best = d
+        }
+        const inside = Math.hypot(x, y) < isle.radius * shoreFactor(isle, Math.atan2(y, x)) * 0.92
+        field[py * n + px] = inside ? -Math.sqrt(best) : Math.sqrt(best)
+      }
+    }
+    // Two box-blur passes soften the contours without moving the coast much.
+    const tmp = new Float32Array(n * n)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let py = 0; py < n; py++)
+        for (let px = 0; px < n; px++) {
+          let sum = 0
+          for (let k = -2; k <= 2; k++) sum += field[py * n + Math.min(n - 1, Math.max(0, px + k))]
+          tmp[py * n + px] = sum / 5
+        }
+      for (let py = 0; py < n; py++)
+        for (let px = 0; px < n; px++) {
+          let sum = 0
+          for (let k = -2; k <= 2; k++) sum += tmp[Math.min(n - 1, Math.max(0, py + k)) * n + px]
+          field[py * n + px] = sum / 5
+        }
+    }
+    for (let py = 0; py < n; py++)
+      for (let px = 0; px < n; px++) {
+        const v = Math.round(Math.min(1, Math.max(0, (field[py * n + px] + SDF_NEAR) / SDF_RANGE)) * 255)
+        const o = (py * n * 4 + tile * n + px) * 4
+        data[o] = data[o + 1] = data[o + 2] = v
+        data[o + 3] = 255
+      }
+  })
+  const texture = new DataTexture(data, n * 4, n)
+  texture.magFilter = texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
 function groundGeometry(isle: Isle): BufferGeometry {
   const rings = 96,
     segments = 256

@@ -8,6 +8,16 @@ float isleShore(vec4 isle, float row, vec2 p) {
   float f = texture2D(uShore, vec2(atan(d.y, d.x) / 6.2831853 + .5, row)).r * 2.;
   return length(d) - isle.z * f * .92;
 }
+// True distance to island i's coast from the baked, blurred field; the
+// polar estimate outside the baked tile. Keep in sync with shoreExtent().
+uniform sampler2D uShoreSdf;
+float isleDist(vec4 isle, float i, vec2 p) {
+  float e = isle.z * 1.6 + 200.;
+  vec2 uv = (p - isle.xy) / (2. * e) + .5;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return isleShore(isle, (i + .5) / 4., p);
+  uv.x = clamp(uv.x, .5 / 256., 1. - .5 / 256.);
+  return texture2D(uShoreSdf, vec2((i + uv.x) / 4., uv.y)).r * 280. - 40.;
+}
 uniform vec2 uOrigin;
 uniform float uInvSize;
 varying vec3 vWorld;
@@ -138,12 +148,12 @@ void main() {
     for (int i = 0; i < 4; i++) {
       vec4 isle = uIsles[i];
       if (isle.z <= 0.) continue;
-      shore = min(shore, isleShore(isle, (float(i) + .5) / 4., vWorld.xz));
+      shore = min(shore, isleDist(isle, float(i), vWorld.xz));
     }
     // Break the circular shelf with slow noise so it reads as reef and sand
     // patches, not a ring; fade it gently into the deep blue.
     float reef = texture2D(uFoam, vWorld.xz * .0021).r * .6 + texture2D(uFoam, vWorld.xz * .0063).r * .4;
-    float edge = shore + (reef - .5) * 90.;
+    float edge = shore + (reef - .5) * 40.;
     float shelf = (1. - smoothstep(0., 110., edge)) * .85;
     float lagoon = 1. - smoothstep(-10., 35., edge);
     // Light rippling over the sand: two crossing sine nets.
@@ -188,7 +198,7 @@ void main() {
     for (int i = 0; i < 4; i++) {
       vec4 isle = uIsles[i];
       if (isle.z <= 0.) continue;
-      coast = min(coast, isleShore(isle, (float(i) + .5) / 4., vWorld.xz));
+      coast = min(coast, isleDist(isle, float(i), vWorld.xz));
     }
     float surfLine = exp(-sq((coast - 4. - 2.5 * sin(uTime * .8 + vWorld.x * .05)) * .25));
     surfF = surfLine * uDay;
@@ -297,14 +307,17 @@ void main() {
     float strands = smoothstep(.5, .56, lace * .75 + detail * .45 + body * .35);
     float cover = sat(body * 1.6) * mix(strands, 1., smoothstep(.75, 1., body));
     float wobble = (n1.x + n2.y) * .45;
-    // Shore: two or three thin drawn lines running parallel to the beach,
-    // creeping in towards the sand and breaking up as they go.
-    float sPhase = (coastD - 2.) * .16 + wobble * .4 - uTime * .22;
-    float sAa = fwidth(sPhase) + 1e-4;
-    float sLine = smoothstep(.5 - max(.05, sAa) - sAa, .5 - max(.05, sAa), abs(fract(sPhase) - .5));
-    float sBand = smoothstep(-1., 2., coastD) * (1. - smoothstep(10., 22., coastD));
-    float sBreak = smoothstep(.12, .3, detail + .3 * n1.y);
-    cover = max(cover, sLine * sBand * sBreak * uFoamSurf * 1.4);
+    // Shore: one soft band of foam at a time rolls in towards the sand and
+    // dissolves into the foam texture as it arrives, then the next comes.
+    // A thin lap stays at the waterline.
+    float sAlong = detail * .6 + lace * .4;
+    float sRoll = fract(uTime * .09 + sAlong * .25);
+    float sFront = mix(20., 1., sRoll);
+    float sWave = exp(-sq((coastD - sFront) * (.22 + .25 * sRoll)));
+    float sDis = smoothstep(sRoll * .9 - .05, sRoll * .9 + .1, sAlong);
+    float sLap = exp(-sq((coastD - .8) * .7)) * smoothstep(.25, .5, sAlong);
+    float surfDay = max(sWave * sDis * smoothstep(0., .12, sRoll), sLap * .8);
+    cover = max(cover, surfDay * smoothstep(-2., 0., coastD) * uFoamSurf * 1.3);
     // Open water: short curly drawn strokes scattered over the swell, one
     // possible stroke per cell, set along the wind, each fading in and out.
     vec2 sp = vWorld.xz * .07 + vec2(uTime * .03, uTime * .01);

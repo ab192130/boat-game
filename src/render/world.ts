@@ -78,6 +78,7 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     uRayFan: { value: 0.5 },
     // Coastline per island: row i holds island i's shore-radius factor / 2 by angle.
     uShore: { value: new DataTexture(new Uint8Array(4 * 4).fill(128), 1, 4) as Texture },
+    uShoreSdf: { value: new DataTexture(new Uint8Array(4).fill(255), 1, 1) as Texture },
     // 0 through the night, rising to 1 at dawn.
     uDawn: { value: 0 },
     // Art direction switch: 0 realistic, 1 painterly toon (being migrated).

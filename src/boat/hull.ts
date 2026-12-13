@@ -23,17 +23,35 @@ const red: Finish = [0x63231c, 0.66, 0.12]
 const stainless: Finish = [0xb4bec3, 0.24, 0.89]
 const knot: Finish = [0x6a593c, 0.69, 0.02]
 
+// A point on the hull skin in boat space: side s (+1 starboard), station z
+// (bow -6.76 .. stern 6.26), width fraction w and height fraction h.
+export const hullPoint = (s: number, z: number, w: number, h: number): Pt => {
+  const below = Math.max(0, 1 - h)
+  return [
+    s * beam(z) * w,
+    freeboard(z) * h,
+    z +
+      Math.max(-z / 6.76, 0) ** 5 * below * 1.04 -
+      Math.max(z / 6.26, 0) ** 3 * Math.max(0, 0.31 - h) * 0.37,
+  ]
+}
+// The hull section from gunwale (h 1) down to the keel (h -0.846), as
+// (width, height) fractions; the same profile the panels below are built on.
+export const HULL_PROFILE: readonly (readonly [number, number])[] = [
+  [1, 1],
+  [1, 0.86],
+  [0.977, 0.716],
+  [0.969, 0.622],
+  [0.935, 0.24],
+  [0.91, 0.13],
+  [0.86, -0.11],
+  [0.65, -0.42],
+  [0.11, -0.82],
+  [0, -0.846],
+]
+
 export function hull(y: Yard) {
-  const frame = (s: number, z: number, w: number, h: number): Pt => {
-    const below = Math.max(0, 1 - h)
-    return [
-      s * beam(z) * w,
-      freeboard(z) * h,
-      z +
-        Math.max(-z / 6.76, 0) ** 5 * below * 1.04 -
-        Math.max(z / 6.26, 0) ** 3 * Math.max(0, 0.31 - h) * 0.37,
-    ]
-  }
+  const frame = hullPoint
   const stations = Array.from({ length: 41 }, (_, i) => -6.76 + i * (13.02 / 40))
   // Waterline, flare, quarter panels and the reinforced keel.
   const levels: [number, number, Finish][] = [
