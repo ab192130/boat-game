@@ -1,6 +1,6 @@
-uniform float uTime, uFlash, uStorm, uDawn, uToon, uDay;
+uniform float uTime, uFlash, uStorm, uDawn, uToon, uDay, uFair, uClear, uRain;
 uniform vec3 uLight, uBolt, uHull, uDeckL, uDeckR, uStern, uCabin;
-uniform vec3 uSearch, uForward;
+uniform vec3 uSearch, uForward, uSunDir;
 uniform vec4 uAxis;
 uniform vec2 uSize;
 uniform sampler2D uSky;
@@ -51,6 +51,13 @@ float glint(vec3 ray, vec3 source, float width) {
 float lightPath(vec3 ray, vec3 source) {
   return max(0.,dot(normalize(ray.xz + vec2(.0001)),normalize(source.xz)));
 }
+// How strongly the low sun colours the scene: peaks with the sun on the
+// horizon, gone a few degrees above it and once it is well below; only in
+// clear toon weather.
+float twilight() {
+  float e = uSunDir.y;
+  return uToon * uClear * exp(-pow((e - .02) / .1, 2.));
+}
 // Painterly palette: the horizon colour of the toon sky, which the fog
 // fades into so that distant sea and islands sit inside the sky.
 vec3 toonHorizon(vec3 ray) {
@@ -58,18 +65,29 @@ vec3 toonHorizon(vec3 ray) {
   vec3 dawn = mix(vec3(.15,.15,.19), vec3(.3,.19,.15), sat(ray.x*.8+.2));
   // Anime day: pale luminous horizon under a deep saturated zenith.
   vec3 day = vec3(.3,.54,.86);
-  return mix(mix(night, dawn, uDawn), day, uDay);
+  vec3 col = mix(mix(night, dawn, uDawn), day, uDay);
+  // Sunset and sunrise: a red-orange glow low on the horizon, strongest on
+  // the side of the sun and fading round to the opposite sky.
+  vec2 toSun = normalize(uSunDir.xz + 1e-4);
+  float side = pow(.5 + .5 * dot(normalize(ray.xz + 1e-4), toSun), 2.);
+  return col + twilight() * mix(vec3(.12,.05,.1), vec3(.95,.36,.12), side);
 }
 // Toon daylight rig shared by solid surfaces: warm sun, blue sky fill.
+// Key light colour: warm white by day, deep orange as the sun gets low.
+vec3 sunTint() {
+  return mix(vec3(1.5,.6,.28), vec3(1.45,1.3,1.08), smoothstep(.03, .35, uSunDir.y));
+}
 float dayK() { return uToon * uDay; }
-vec3 daySunDir() { return normalize(vec3(.35, .6, -.72)); }
-vec3 dayLight(vec3 albedo, vec3 n, float occlusion) {
+// Set each frame from the daylight (see sunDirection in main.ts).
+vec3 daySunDir() { return uSunDir; }
+vec3 dayLitShadow(vec3 albedo, vec3 n, float occlusion, float shadow) {
   float l = dot(n, daySunDir());
   // Two-step toon ramp with a soft edge, warm key over cool shadow.
-  float key = smoothstep(-.05, .15, l) * (.75 + .25 * smoothstep(.4, .7, l));
+  float key = smoothstep(-.05, .15, l) * (.75 + .25 * smoothstep(.4, .7, l)) * shadow;
   vec3 sky = mix(vec3(.16,.2,.3), vec3(.34,.48,.72), n.y * .5 + .5);
-  return albedo * (vec3(1.45,1.3,1.08) * key + sky * occlusion);
+  return albedo * (sunTint() * key + sky * occlusion);
 }
+vec3 dayLight(vec3 albedo, vec3 n, float occlusion) { return dayLitShadow(albedo, n, occlusion, 1.); }
 vec3 mist(vec3 ray) {
   if (uToon > .5) return toonHorizon(ray) + uFlash * whiteFlash * .12;
   float cloud = pow(lightPath(ray,uLight), 12.);
@@ -78,5 +96,7 @@ vec3 mist(vec3 ray) {
 }
 vec3 air(vec3 color, vec3 ray, float d) {
   float density = (.0026 + .001*uStorm) * mix(1., .05, uToon * uDay);
+  // Rain hangs a grey veil over the distance.
+  density *= 1. + uToon * uRain * 9.;
   return mix(color, mist(ray), 1.-exp(-max(0., d - 13.) * density)) + beamMist(ray,d);
 }

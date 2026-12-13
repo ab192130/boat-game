@@ -1,4 +1,5 @@
 import type { Lightning } from './atmosphere/lightning.ts'
+import type { Weather } from './atmosphere/weather.ts'
 import type { Night } from './simulation/night.ts'
 import type { Vessel } from './simulation/vessel.ts'
 import type { Archipelago } from './world/archipelago.ts'
@@ -11,12 +12,13 @@ export function debugPanel(game: {
   night: Night
   vessel: Vessel
   storm: Lightning
+  weather: Weather
   archipelago: Archipelago
   world: World
   start: { x: number; z: number }
 }) {
   if (!import.meta.env.DEV && !new URLSearchParams(location.search).has('debug')) return () => {}
-  const { night, vessel, storm, archipelago, start, world } = game
+  const { night, vessel, storm, weather, archipelago, start, world } = game
   const panel = document.createElement('div')
   panel.id = 'debug'
   panel.hidden = !new URLSearchParams(location.search).has('debug')
@@ -28,7 +30,21 @@ export function debugPanel(game: {
       <option value="4">4×</option><option value="16">16×</option></select></label>
     <label>Style <select id="dbg-style">
       <option value="0">realistic</option><option value="1">toon (sky)</option></select></label>
-    <label>Daylight <input id="dbg-day" type="range" min="0" max="1" step="0.01" value="0"> <span>lookdev</span></label>
+    <label>Time <input id="dbg-hour" type="range" min="0" max="24" step="0.05" value="19"> <span></span></label>
+    <label>Wind <input id="dbg-wind" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
+    <label>Clouds <input id="dbg-clouds" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
+    <div id="dbg-presets"></div>
+    <b>Foam</b>
+    <label>Lift <input data-ray="uFoamLift" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <label>Crests <input data-ray="uFoamCrest" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <label>Wake <input data-ray="uFoamWake" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <label>Surf <input data-ray="uFoamSurf" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <b>Sun rays</b>
+    <label>Strength <input data-ray="uRayStrength" type="range" min="0" max="3" step="0.05"> <span></span></label>
+    <label>Length <input data-ray="uRayLength" type="range" min="0.9" max="0.995" step="0.001"> <span></span></label>
+    <label>Stylise <input data-ray="uRayStyle" type="range" min="0" max="1" step="0.05"> <span></span></label>
+    <label>Bands <input data-ray="uRayBands" type="range" min="1" max="6" step="1"> <span></span></label>
+    <label>Fan <input data-ray="uRayFan" type="range" min="0" max="1" step="0.05"> <span></span></label>
     <div id="dbg-jumps"></div>
     <div>
       <button data-act="bolt">Lightning</button>
@@ -56,10 +72,85 @@ export function debugPanel(game: {
   if (params.has('t')) night.clock = Number(params.get('t')) * night.rules.length
   style.value = String(world.uToon.value)
   style.addEventListener('change', () => (world.uToon.value = Number(style.value)))
-  const day = panel.querySelector<HTMLInputElement>('#dbg-day')!
-  if (params.has('day')) world.uDay.value = Number(params.get('day') || 1)
-  day.value = String(world.uDay.value)
-  day.addEventListener('input', () => (world.uDay.value = Number(day.value)))
+  // Wind: 0 calm, 1 full storm. ?wind=0.3 sets it; the old ?day=1 means calm.
+  const wind = panel.querySelector<HTMLInputElement>('#dbg-wind')!
+  const windLabel = wind.nextElementSibling!
+  if (params.has('day')) {
+    // Old lookdev links: a calm, clear morning.
+    weather.wind = weather.clouds = 1 - Number(params.get('day') || 1)
+    weather.hour = 8.5
+  }
+  if (params.has('clouds')) weather.clouds = Number(params.get('clouds'))
+  // ?hold: start with the boat held still (as when taking people aboard).
+  if (params.has('hold')) {
+    vessel.hold = true
+    vessel.speed = 0
+    vessel.throttle = 0
+  }
+  if (params.has('hour')) weather.hour = Number(params.get('hour'))
+  // Clouds and time of day: moving the Time slider takes the clock over from
+  // the night mission.
+  const clouds = panel.querySelector<HTMLInputElement>('#dbg-clouds')!
+  const cloudsLabel = clouds.nextElementSibling!
+  clouds.value = String(weather.clouds)
+  cloudsLabel.textContent = weather.clouds.toFixed(2)
+  clouds.addEventListener('input', () => {
+    weather.clouds = Number(clouds.value)
+    cloudsLabel.textContent = weather.clouds.toFixed(2)
+  })
+  // Weather presets: wind and clouds together. Rain starts at 0.6 cloud,
+  // lightning above 0.85.
+  const presets: [string, number, number][] = [
+    ['Clear', 0.1, 0.15],
+    ['Cloudy', 0.35, 0.55],
+    ['Rain', 0.4, 0.8],
+    ['Storm', 1, 1],
+  ]
+  for (const [name, w, c] of presets) {
+    const b = document.createElement('button')
+    b.textContent = name
+    b.addEventListener('click', () => {
+      weather.wind = w
+      weather.clouds = c
+      wind.value = String(w)
+      clouds.value = String(c)
+      showWind()
+      cloudsLabel.textContent = c.toFixed(2)
+    })
+    panel.querySelector('#dbg-presets')!.append(b)
+  }
+  const hour = panel.querySelector<HTMLInputElement>('#dbg-hour')!
+  const hourLabel = hour.nextElementSibling!
+  const showHour = (h: number) => {
+    const m = Math.round(h * 60) % 1440
+    hourLabel.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  }
+  if (weather.hour !== null) hour.value = String(weather.hour)
+  showHour(Number(hour.value))
+  hour.addEventListener('input', () => {
+    weather.hour = Number(hour.value)
+    showHour(weather.hour)
+  })
+  if (params.has('wind')) weather.wind = Number(params.get('wind'))
+  const showWind = () => (windLabel.textContent = weather.wind.toFixed(2))
+  wind.value = String(weather.wind)
+  showWind()
+  wind.addEventListener('input', () => {
+    weather.wind = Number(wind.value)
+    showWind()
+  })
+  // Sun-ray sliders write straight into the shared uniforms.
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[data-ray]')) {
+    const uniform = world[input.dataset.ray as 'uRayStrength']
+    const label = input.nextElementSibling!
+    const show = () => (label.textContent = Number(input.value).toFixed(input.step.includes('.00') ? 3 : 2))
+    input.value = String(uniform.value)
+    show()
+    input.addEventListener('input', () => {
+      uniform.value = Number(input.value)
+      show()
+    })
+  }
   const clock = panel.querySelector('#dbg-clock')!
   const read = panel.querySelector('#dbg-read')!
   time.addEventListener('input', () => (night.clock = Number(time.value) * night.rules.length))
@@ -91,6 +182,12 @@ export function debugPanel(game: {
   if (spot) {
     vessel.position.x = spot[1]
     vessel.position.z = spot[2]
+  }
+  // ?pos=x,z starts anywhere, for close-up screenshots.
+  const pos = params.get('pos')?.split(',').map(Number)
+  if (pos?.length === 2 && pos.every(Number.isFinite)) {
+    vessel.position.x = pos[0]
+    vessel.position.z = pos[1]
   }
   panel.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).dataset.act

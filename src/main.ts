@@ -1,4 +1,4 @@
-import { Scene, WebGLRenderer } from 'three'
+import { Scene, Vector3, WebGLRenderer } from 'three'
 import { StormAudio } from './atmosphere/audio.ts'
 import { Lightning } from './atmosphere/lightning.ts'
 import { rain } from './atmosphere/rain.ts'
@@ -15,9 +15,26 @@ import { Encounters } from './simulation/encounters.ts'
 import { Night, type Result, nightWrecks } from './simulation/night.ts'
 import { Vessel } from './simulation/vessel.ts'
 import { homeWaters } from './world/archipelago.ts'
-import { makeIslands } from './world/island.ts'
+import { islandHeight, makeIslands, shoreTexture } from './world/island.ts'
+import { loadIslandProps } from './world/props.ts'
 import { makeWreck } from './world/wreck.ts'
 import { debugPanel } from './debug.ts'
+import { Weather } from './atmosphere/weather.ts'
+import { WakeTrail } from './world/wakeTrail.ts'
+import { Ripples } from './world/ripples.ts'
+import { smooth } from './simulation/math.ts'
+
+// The sun's path over a 24-hour clock: up at 06:00 in the east, highest
+// (about 60 degrees) at 12:00 over the northern sky, down at 18:00 in the west.
+function sunDirection(hour: number, out: Vector3) {
+  const p = (hour - 6) / 12
+  const elevation = (62 * Math.sin(p * Math.PI) - 2) * (Math.PI / 180)
+  const azimuth = (90 - 180 * p) * (Math.PI / 180)
+  return out.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation))
+}
+// The night mission runs 19:00 to 05:00 on that clock.
+const nightHour = (t: number) => (19 + 10 * t) % 24
+const MOON = new Vector3(-0.18, 0.21, -1).normalize()
 
 declare function loadingProgress(percent: number): void
 const loading = document.getElementById('loading')!
@@ -113,6 +130,8 @@ async function launch() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const flashes = !reduced && options.get('lightning') !== 'off'
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+  // The weather: wind (sea, cloud speed), cloud cover (rain, lightning), hour.
+  const weather = new Weather()
   const storm = new Lightning(world, flashes, seed ^ 0x243f6a88)
   const events = new Encounters(ocean.sea.rogue, seed, initialEncounters(options))
   // The storm comes from one side of the archipelago, so the lee of every
@@ -123,7 +142,20 @@ async function launch() {
   ocean.sea.rogue.nz = -archipelago.leeZ
   world.uLee.value.set(archipelago.leeX, archipelago.leeZ)
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
+  world.uShore.value = shoreTexture(archipelago.isles)
   const islands = makeIslands(archipelago, world)
+  // Palms and rocks load in the background; the game never waits on them.
+  let props: Parameters<typeof islands.bake>[2] | null = null
+  const bakedSun = new Vector3()
+  let bakedAt = 0
+  loadIslandProps(archipelago, world, islandHeight, islands.shadows)
+    .then(({ group, meshes }) => {
+      islands.group.add(group)
+      props = meshes
+      islands.bake(renderer, scene, meshes)
+      bakedSun.copy(world.uSunDir.value)
+    })
+    .catch((error) => console.warn('Island props failed to load', error))
   const homeIsle = archipelago.isles[0]
   const wrecks = nightWrecks()
   const night = new Night(
@@ -140,6 +172,9 @@ async function launch() {
   const scene = new Scene()
   const wreck = makeWreck(world, night, boat.group)
   const rainfall = rain(world, compact)
+  const trail = new WakeTrail(world)
+  const ripples = new Ripples(world)
+  scene.add(trail.group, ripples.group)
   scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
@@ -172,7 +207,7 @@ async function launch() {
     canvas.focus({ preventScroll: true })
   })
   resultPanel.addEventListener('click', again)
-  const debug = debugPanel({ night, vessel, storm, archipelago, world, start: { x: -57, z: -9.12 } })
+  const debug = debugPanel({ night, vessel, storm, weather, archipelago, world, start: { x: -57, z: -9.12 } })
   events.update(0, vessel.position)
   for (let i = 6; i > 0; i--) ocean.sea.update(startTime - 0.6 - i * 0.18, 0.18)
   for (let i = 11; i >= 0; i--) {
@@ -186,6 +221,25 @@ async function launch() {
     const first = last === 0
     const delta = first ? 1 / 60 : Math.max(0, Math.min(0.067, (ms - last) * 0.001))
     last = ms
+    // Time of day and weather, every frame (paused too, so debug sliders show):
+    // the clock places the sun; the light is the sun's height times the clear
+    // sky; the wind alone sets the sea and the clouds' speed.
+    const hour = weather.hour ?? nightHour(night.time)
+    sunDirection(hour, world.uSunDir.value)
+    const sunUp = smooth(-0.1, 0.2, world.uSunDir.value.y)
+    world.uFair.value = weather.fair
+    world.uClear.value = 1 - weather.clouds
+    world.uDay.value = sunUp * (0.35 + 0.65 * world.uClear.value)
+    // Grey before sunrise and after sunset.
+    world.uDawn.value = smooth(-0.35, -0.02, world.uSunDir.value.y)
+    // One light: the moon at night, the sun by toon day.
+    world.uLight.value.lerpVectors(MOON, world.uSunDir.value, world.uToon.value * sunUp).normalize()
+    // Island shadows follow the sun: re-render the maps when it has moved.
+    if (props && world.uSunDir.value.angleTo(bakedSun) > 0.004 && ms - bakedAt > 150) {
+      islands.bake(renderer, scene, props)
+      bakedSun.copy(world.uSunDir.value)
+      bakedAt = ms
+    }
     if (first || controls.needsDraw) {
       const dt = controls.paused || night.over ? 0 : delta
       const changed = controls.encounters !== events.enabled
@@ -194,12 +248,12 @@ async function launch() {
         world.uTime.value = time
         const hadWave = ocean.sea.rogue.amplitude > 0
         if (changed) events.setEnabled(controls.encounters)
-        events.fair = world.uDay.value
+        events.fair = weather.fair
         events.update(time - startTime, vessel.position)
         if (changed && (hadWave || ocean.sea.rogue.amplitude > 0)) spray.resetSurface()
         if (first || dt > 0) {
           // Fair weather follows the daylight: a calm day, a storm at night.
-          ocean.sea.fair = world.uDay.value
+          ocean.sea.fair = weather.fair
           ocean.sea.update(time, dt)
           vessel.step(dt, ocean.sea, controls.sample())
           archipelago.collide(vessel)
@@ -215,11 +269,10 @@ async function launch() {
         boat.update(vessel, time, renderer)
         islands.update(time)
         wreck.update(time, ocean.sea)
-        // First light builds slowly from the start, so the sky itself is the clock.
-        world.uDawn.value = night.time ** 1.7
         showDial(night.time)
         // Toon lookdev: clear daylight has no rain.
-        rainfall.visible = !(world.uToon.value > 0.5 && world.uDay.value > 0.5)
+        world.uRain.value = weather.rain
+        rainfall.visible = weather.rain > 0.001
         debug()
         // The only prompt at sea: what the stop key will do right here.
         showPrompt(
@@ -238,7 +291,8 @@ async function launch() {
         world.uStorm.value = ocean.sea.surge * (1 - ocean.sea.fair)
       }
       camera.update(vessel, ocean.sea, delta)
-      storm.fair = world.uDay.value
+      // Lightning only under thunder cloud.
+      storm.fair = weather.thunder ? 0 : 1
       const thunder = storm.update(
         time - startTime,
         camera.camera.position,
@@ -247,6 +301,8 @@ async function launch() {
       )
       if (dt > 0) {
         spray.update(vessel, ocean.sea, camera.camera.position, time, dt)
+        trail.update(vessel, ocean.sea, time)
+        ripples.update(vessel, ocean.sea, time)
         sound.update(
           time,
           vessel,
@@ -256,7 +312,7 @@ async function launch() {
           storm.mesh.position,
           events,
           storm.pressure,
-          world.uDay.value,
+          weather.fair,
         )
       }
       depth.render(renderer, camera.camera, events, storm.reveal)

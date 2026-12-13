@@ -6,18 +6,29 @@ import {
   Group,
   Float32BufferAttribute,
   BufferGeometry,
+  DataTexture,
+  type Texture,
+  DepthTexture,
+  Matrix4,
+  MeshBasicMaterial,
+  type Object3D,
+  OrthographicCamera,
+  type Scene,
+  type WebGLRenderer,
+  WebGLRenderTarget,
+  LinearFilter,
   Mesh,
+  RepeatWrapping,
   Points,
   ShaderMaterial,
   SphereGeometry,
 } from 'three'
 import common from '../render/common.glsl?raw'
 import type { World } from '../render/world.ts'
-import { randomStream, TAU } from '../simulation/math.ts'
-import type { Archipelago, Isle } from './archipelago.ts'
+import { TAU } from '../simulation/math.ts'
+import { type Archipelago, type Isle, SHORE_SAMPLES, shoreFactor, shoreTable } from './archipelago.ts'
 
-// Dark rock that only reads as a silhouette, except in lightning, under the
-// boat's searchlight and in the lighthouse's own glow.
+// Plain world-space vertex shader, shared by the tower and beacon mast.
 const rockVertex = `
 varying vec3 vPos;
 varying vec3 vNormal;
@@ -28,26 +39,62 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * world;
 }`
 
-const rockFragment = `
+// Sun shadows on each island come from a static shadow map: the sun and
+// everything on the island stand still, so the map is rendered once, after
+// the props load, from an orthographic camera looking down the sun.
+export const SHADOW_SIZE = 2048
+export const shadowChunk = `
+uniform sampler2D uShadowMap;
+uniform mat4 uShadowMatrix;
+uniform float uShadowOn;
+float sunShadow(vec3 p, vec3 n, float offset) {
+  if (uShadowOn < .5) return 1.;
+  // Grazing sun: push further off the surface to avoid stripes (acne).
+  float ndl = sat(dot(n, daySunDir()));
+  vec4 s = uShadowMatrix * vec4(p + n * (offset + 2. * (1. - ndl)), 1.);
+  vec3 c = s.xyz / s.w * .5 + .5;
+  if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1.) return 1.;
+  // 3x3 PCF: crisp toon shadows with a slightly soft edge.
+  float lit = 0.;
+  float texel = 1.5 / ${SHADOW_SIZE}.;
+  for (int x = -1; x <= 1; x++)
+    for (int y = -1; y <= 1; y++)
+      lit += step(c.z - .0012 - .004 * (1. - ndl), texture2D(uShadowMap, c.xy + vec2(float(x), float(y)) * texel).r);
+  return lit / 9.;
+}`
+
+// The island ground. Its daylight colour (sand, dry sand, grass) is set per
+// vertex on the CPU.
+const groundVertex = `
+attribute vec3 aDay;
 varying vec3 vPos;
 varying vec3 vNormal;
+varying vec3 vDay;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.);
+  vPos = world.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  vDay = aDay;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`
+
+const groundFragment = common + shadowChunk + `
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec3 vDay;
 void main() {
   vec3 n = normalize(vNormal);
   vec3 eye = cameraPosition - vPos;
   float dist = length(eye);
   eye /= dist;
-  // Wet rock darkens towards the waterline; grass caps the slopes facing up.
+  // Night: a dark silhouette, lit by the moon, lightning and searchlight.
   float wet = 1. - smoothstep(0., 6., vPos.y);
   vec3 rock = mix(vec3(.05, .055, .052), vec3(.022, .026, .027), wet);
-  rock = mix(rock, vec3(.03, .045, .03), smoothstep(.72, .9, n.y) * smoothstep(8., 14., vPos.y));
   float moon = sat(dot(n, uLight)) * .22 + .05;
   float bolt = sat(dot(n, normalize(uBolt))) * .9 + .25;
   vec3 color = rock * (moon + whiteFlash * uFlash * bolt * 3.2);
-  // Daylight: pale sand at the waterline, green slopes, warm grey rock.
-  vec3 dayRock = mix(vec3(.2,.18,.16), vec3(.13,.12,.115), smoothstep(.3, .9, fract(vPos.y * .07 + vPos.x * .013)));
-  dayRock = mix(dayRock, vec3(.05,.16,.06), smoothstep(.55, .8, n.y) * smoothstep(3., 7., vPos.y));
-  dayRock = mix(dayRock, vec3(.55,.48,.36), 1. - smoothstep(1.2, 3.5, vPos.y));
-  color = mix(color, dayLight(dayRock, n, 1.), dayK());
+  float shadow = dayK() > 0. ? sunShadow(vPos, n, .15) : 1.;
+  color = mix(color, dayLitShadow(vDay, n, mix(.38, 1., shadow), .02 + .98 * shadow), dayK());
   color += rock * searchColor * searchlight(vPos) * 6.;
   // A thin rim of surf at the waterline.
   float surf = (1. - smoothstep(0., 1.6, abs(vPos.y - .4))) * (.5 + .5 * sin(vPos.x * .3 + vPos.z * .27 + uTime * 1.3));
@@ -146,73 +193,198 @@ export function makeGlow(world: World, color: [number, number, number], pixels: 
   return { points, material }
 }
 
-function rockGeometry(isle: Isle, seed: number): BufferGeometry {
-  const geometry = new SphereGeometry(isle.radius, 72, 36)
-  const rand = randomStream(seed)
-  const waves = Array.from({ length: 6 }, () => ({
-    k: 1 + Math.floor(rand() * 6),
-    phase: rand() * TAU,
-    amount: 0.04 + rand() * 0.08,
-  }))
-  const position = geometry.attributes.position
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i),
-      y = position.getY(i),
-      z = position.getZ(i)
-    const angle = Math.atan2(z, x)
-    let bump = 1
-    for (const w of waves) bump += w.amount * Math.sin(w.k * angle + w.phase + y * 0.03 * w.k)
-    // Broken rock: fine ridges and gullies on top of the large lobes.
-    const rough =
-      0.035 * Math.sin(angle * 23 + y * 0.21) +
-      0.02 * Math.sin(angle * 41 - y * 0.37 + 1.3) +
-      0.012 * Math.sin(x * 0.19 + z * 0.23)
-    bump += rough
-    // Steep cliffs at the shore and a rounded top; the lower half sinks.
-    const f = Math.max(0, y / isle.radius)
-    const up = y > 0 ? (f ** 0.55 * (1 - 0.35 * f)) / 0.65 * isle.height * 0.62 : y * 0.4
-    const ledge = y > 0 ? Math.sin(angle * 17 + f * 9) * 1.4 * f : 0
-    position.setXYZ(i, x * bump, up + ledge, z * bump)
+// A tropical island: a low sand flat with a broad grassy knoll (the tower
+// or beacon stands on it) and a shoulder towards the storm under the rock
+// masses. The beach is wide on the sheltered side and narrow, rocky, on
+// the windward one. Character comes from the props in props.ts.
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+// Small 2D value noise, 0..1, for breaking up colour borders.
+function hash(x: number, z: number) {
+  const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
+  return h - Math.floor(h)
+}
+function noise(x: number, z: number) {
+  const ix = Math.floor(x),
+    iz = Math.floor(z)
+  const fx = x - ix,
+    fz = z - iz
+  const ux = fx * fx * (3 - 2 * fx),
+    uz = fz * fz * (3 - 2 * fz)
+  const a = hash(ix, iz),
+    b = hash(ix + 1, iz),
+    c = hash(ix, iz + 1),
+    d = hash(ix + 1, iz + 1)
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz
+}
+let windX = -1,
+  windZ = 0
+// How sheltered a direction from the island centre is: 0 windward, 1 lee.
+function leeward(dx: number, dz: number) {
+  const len = Math.hypot(dx, dz) || 1
+  return 0.5 - 0.5 * ((dx * windX + dz * windZ) / len)
+}
+// Where the beach begins, as a fraction of the shore radius.
+function beachStart(isle: Isle, dx: number, dz: number) {
+  const n = noise(isle.x * 0.01 + Math.atan2(dz, dx) * 2.2, isle.z * 0.01)
+  return 0.86 - 0.2 * smoothstep(0.25, 0.85, leeward(dx, dz)) + (n - 0.5) * 0.06
+}
+export function islandHeight(isle: Isle, x: number, z: number) {
+  const dx = x - isle.x,
+    dz = z - isle.z
+  const u = Math.hypot(dx, dz) / (isle.radius * shoreFactor(isle, Math.atan2(dz, dx)))
+  const knoll = Math.min(9, isle.height * 0.2) * Math.exp(-((u / 0.42) ** 2))
+  const wx = dx / isle.radius - windX * 0.5,
+    wz = dz / isle.radius - windZ * 0.5
+  const shoulder = isle.height * 0.12 * Math.exp(-(wx * wx + wz * wz) / 0.09)
+  // Gentle undulation so the grass is not a perfect dome.
+  const roll = (noise(x * 0.025, z * 0.025) - 0.5) * 2.4
+  const land = 1.4 + knoll + shoulder + roll * (1 - smoothstep(0.5, 0.8, u))
+  const beach = smoothstep(beachStart(isle, dx, dz), 0.95, u)
+  return land * (1 - beach) + (1.4 - smoothstep(0.85, 1.12, u) * 6) * beach
+}
+
+// Daylight albedo of the ground: sand, dry sand, sparse grass, grass. The
+// border wanders with noise and passes through a dry, sparse band, so it
+// never reads as a ruled line.
+const SAND = [0.62, 0.54, 0.4],
+  WET = [0.44, 0.38, 0.29],
+  DRY = [0.48, 0.44, 0.27],
+  SPARSE = [0.22, 0.27, 0.1],
+  GRASS = [0.08, 0.16, 0.055],
+  DEEP = [0.05, 0.11, 0.045]
+function mix3(a: number[], b: number[], t: number) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+function groundColour(isle: Isle, x: number, y: number, z: number) {
+  const dx = x - isle.x,
+    dz = z - isle.z
+  const u = Math.hypot(dx, dz) / (isle.radius * shoreFactor(isle, Math.atan2(dz, dx)))
+  const edge = beachStart(isle, dx, dz) - 0.02
+  const wander = (noise(x * 0.035, z * 0.035) - 0.5) * 0.18 + (noise(x * 0.12, z * 0.12) - 0.5) * 0.07
+  const g = 1 - smoothstep(edge - 0.15, edge + 0.06, u + wander)
+  let c = mix3(SAND, DRY, smoothstep(0, 0.3, g))
+  c = mix3(c, SPARSE, smoothstep(0.25, 0.6, g))
+  c = mix3(c, GRASS, smoothstep(0.55, 0.9, g))
+  c = mix3(c, DEEP, smoothstep(0.85, 1, g) * noise(x * 0.06 + 7, z * 0.06))
+  // Wet sand at the waterline.
+  c = mix3(c, WET, 1 - smoothstep(0.6, 1.8, y))
+  return c
+}
+
+// Coastline tables as a texture for the sea shader (row per island).
+export function shoreTexture(isles: readonly Isle[]) {
+  const data = new Uint8Array(SHORE_SAMPLES * 4 * 4)
+  isles.forEach((isle, row) => {
+    const table = shoreTable(isle)
+    for (let j = 0; j < SHORE_SAMPLES; j++) {
+      const v = Math.round(Math.min(1, table[j] / 2) * 255)
+      data.set([v, v, v, 255], (row * SHORE_SAMPLES + j) * 4)
+    }
+  })
+  const texture = new DataTexture(data, SHORE_SAMPLES, 4)
+  texture.wrapS = RepeatWrapping
+  texture.magFilter = texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+function groundGeometry(isle: Isle): BufferGeometry {
+  const rings = 96,
+    segments = 256
+  const positions: number[] = []
+  const colours: number[] = []
+  const indices: number[] = []
+  for (let j = 0; j <= rings; j++) {
+    const u = (j / rings) ** 0.85 * 1.12
+    for (let i = 0; i < segments; i++) {
+      const a = (i / segments) * TAU
+      const r = u * isle.radius * shoreFactor(isle, a)
+      const x = isle.x + Math.cos(a) * r,
+        z = isle.z + Math.sin(a) * r
+      const y = islandHeight(isle, x, z)
+      positions.push(x - isle.x, y, z - isle.z)
+      colours.push(...groundColour(isle, x, y, z))
+    }
   }
+  for (let j = 0; j < rings; j++)
+    for (let i = 0; i < segments; i++) {
+      const a = j * segments + i,
+        b = j * segments + ((i + 1) % segments),
+        c = a + segments,
+        d = b + segments
+      indices.push(a, b, c, b, d, c)
+    }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('aDay', new Float32BufferAttribute(colours, 3))
+  geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry
+}
+
+export const SHADOW_LAYER = 5
+export interface ShadowUniforms {
+  uShadowMap: { value: Texture | null }
+  uShadowMatrix: { value: Matrix4 }
+  uShadowOn: { value: number }
 }
 
 export function makeIslands(archipelago: Archipelago, world: World) {
   const group = new Group()
   const beams: Group[] = []
   const beacons: ShaderMaterial[] = []
-  const rock = new ShaderMaterial({
-    uniforms: world,
-    vertexShader: rockVertex,
-    fragmentShader: common + rockFragment,
-  })
-  archipelago.isles.forEach((isle, i) => {
-    const mesh = new Mesh(rockGeometry(isle, 9137 + i * 101), rock)
+  const shadows: ShadowUniforms[] = []
+  const casters: Object3D[][] = []
+  windX = -archipelago.leeX
+  windZ = -archipelago.leeZ
+  archipelago.isles.forEach((isle) => {
+    const shadow: ShadowUniforms = {
+      uShadowMap: { value: null },
+      uShadowMatrix: { value: new Matrix4() },
+      uShadowOn: { value: 0 },
+    }
+    shadows.push(shadow)
+    const cast: Object3D[] = []
+    casters.push(cast)
+    const mesh = new Mesh(
+      groundGeometry(isle),
+      new ShaderMaterial({
+        uniforms: { ...world, ...shadow },
+        vertexShader: groundVertex,
+        fragmentShader: groundFragment,
+      }),
+    )
     mesh.position.set(isle.x, 0, isle.z)
     group.add(mesh)
+    const floor = islandHeight(isle, isle.x, isle.z)
     if (isle.beacon) {
       // A thin mast with a green light: flashes once every three seconds.
       const mast = new Mesh(
         new CylinderGeometry(0.35, 0.5, 9, 8),
         new ShaderMaterial({
-          uniforms: { ...world, uBase: { value: isle.height - 3 } },
+          uniforms: { ...world, uBase: { value: floor - 3 } },
           vertexShader: rockVertex,
           fragmentShader: common + towerFragment,
         }),
       )
-      mast.position.set(isle.x, isle.height + 1.5, isle.z)
+      mast.position.set(isle.x, floor + 4, isle.z)
       group.add(mast)
+      cast.push(mast)
       const glow = makeGlow(world, [0.25, 1, 0.45], 46)
-      glow.points.position.set(isle.x, isle.height + 6.5, isle.z)
+      glow.points.position.set(isle.x, floor + 9, isle.z)
       group.add(glow.points)
       beacons.push(glow.material)
     }
     if (!isle.lighthouse) return
-    const towerHeight = 24
-    const base = isle.height - 2
+    // The landmark is drawn larger than life so it reads from the chase
+    // camera and across the sea.
+    const towerHeight = 46
+    const base = floor - 1
     const tower = new Mesh(
-      new CylinderGeometry(2.6, 3.6, towerHeight, 24),
+      new CylinderGeometry(4.2, 6, towerHeight, 32),
       new ShaderMaterial({
         uniforms: { ...world, uBase: { value: base } },
         vertexShader: rockVertex,
@@ -221,8 +393,9 @@ export function makeIslands(archipelago: Archipelago, world: World) {
     )
     tower.position.set(isle.x, base + towerHeight / 2, isle.z)
     group.add(tower)
-    const top = base + towerHeight + 1.5
-    const lamp = new Mesh(new SphereGeometry(1.6, 16, 8), new ShaderMaterial({ fragmentShader: lampFragment }))
+    cast.push(tower)
+    const top = base + towerHeight + 2.6
+    const lamp = new Mesh(new SphereGeometry(2.8, 16, 8), new ShaderMaterial({ fragmentShader: lampFragment }))
     lamp.position.set(isle.x, top, isle.z)
     group.add(lamp)
     const glow = makeGlow(world, [1, 0.86, 0.55], 64)
@@ -252,8 +425,46 @@ export function makeIslands(archipelago: Archipelago, world: World) {
     group.add(beam)
     beams.push(beam)
   })
+  // Render each island's casters once from the sun into a depth map.
+  const targets: WebGLRenderTarget[] = []
+  const bake = (renderer: WebGLRenderer, scene: Scene, props: readonly (Object3D | undefined)[]) => {
+    const sun = world.uSunDir.value
+    const blank = new MeshBasicMaterial({ side: DoubleSide })
+    const previousTarget = renderer.getRenderTarget()
+    const previousOverride = scene.overrideMaterial
+    scene.overrideMaterial = blank
+    scene.updateMatrixWorld()
+    archipelago.isles.forEach((isle, i) => {
+      const reach = isle.radius * 1.5
+      const camera = new OrthographicCamera(-reach, reach, reach, -reach, 1, 900)
+      camera.position.set(isle.x + sun.x * 450, sun.y * 450, isle.z + sun.z * 450)
+      camera.lookAt(isle.x, 0, isle.z)
+      camera.updateMatrixWorld()
+      camera.layers.set(SHADOW_LAYER)
+      // One target per island, reused when the sun moves and the map is re-rendered.
+      let target = targets[i]
+      if (!target) {
+        target = targets[i] = new WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE)
+        target.depthTexture = new DepthTexture(SHADOW_SIZE, SHADOW_SIZE)
+      }
+      const objects = [...casters[i], ...(props[i] ? [props[i]!] : [])]
+      for (const o of objects) o.layers.enable(SHADOW_LAYER)
+      renderer.setRenderTarget(target)
+      renderer.clear()
+      renderer.render(scene, camera)
+      for (const o of objects) o.layers.disable(SHADOW_LAYER)
+      const shadow = shadows[i]
+      shadow.uShadowMap.value = target.depthTexture
+      shadow.uShadowMatrix.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      shadow.uShadowOn.value = 1
+    })
+    scene.overrideMaterial = previousOverride
+    renderer.setRenderTarget(previousTarget)
+  }
   return {
     group,
+    bake,
+    shadows,
     update(time: number) {
       // One sweep every eight seconds; the rhythm identifies this light.
       for (const beam of beams) beam.rotation.y = (time / 8) * TAU

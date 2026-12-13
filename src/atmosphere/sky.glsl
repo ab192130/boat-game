@@ -12,34 +12,34 @@ float remap(float v, float l0, float h0, float l1, float h1) {
   return l1 + (v - l0) / (h0 - l0) * (h1 - l1);
 }
 // Storm cloud sits low and deep; fair-weather cumulus higher and apart.
-float cloudBase() { return mix(380., 900., uDay); }
-float cloudTop() { return mix(2400., 1900., uDay); }
+float cloudBase() { return mix(380., 900., uClear); }
+float cloudTop() { return mix(2400., 1900., uClear); }
 // Fraction of the sky left clear (the weather map is equalised).
-float clearSky() { return mix(.18, .74, uDay); }
+float clearSky() { return mix(.18, .74, uClear); }
 float heightProfile(float h) {
   // Cumulus: quick rise from a flat base, long rounded fall to the top.
   float cumulus = smoothstep(0., .12, h) * (1. - smoothstep(.3, 1., h));
   float stratus = smoothstep(0., .1, h) * (1. - smoothstep(.2, .55, h));
-  return mix(stratus, cumulus, mix(.55, 1., uDay));
+  return mix(stratus, cumulus, mix(.55, 1., uClear));
 }
-vec3 cloudWind() { return vec3(uTime * mix(40., 12., uDay), 0., uTime * mix(14., 4., uDay)); }
+vec3 cloudWind() { return vec3(uTime * mix(40., 12., uFair), 0., uTime * mix(14., 4., uFair)); }
 float cloudDensity(vec3 p, bool detail) {
   float h = (p.y - cloudBase()) / (cloudTop() - cloudBase());
   if (h <= 0. || h >= 1.) return 0.;
   vec3 q = p + cloudWind();
   // Weather map: where clouds may form at all.
-  float weather = texture(uWeather, q.xz * mix(.00024, .00011, uDay)).r;
+  float weather = texture(uWeather, q.xz * mix(.00024, .00011, uClear)).r;
   float coverage = smoothstep(clearSky(), clearSky() + .22, weather);
   if (coverage <= 0.) return 0.;
   // Denser weather grows taller towers, so tops never share one flat cut.
   // Per-cloud variety: a second, offset weather sample decides each cloud's
   // type (flat puff vs towering cumulus) and its billow scale.
-  float kind = texture(uWeather, q.xz * mix(.00024, .00011, uDay) * .37 + .5).r;
+  float kind = texture(uWeather, q.xz * mix(.00024, .00011, uClear) * .37 + .5).r;
   // Each cloud takes one of four preset thicknesses: thin wisp, flat puff,
   // medium cumulus, tall tower (rare).
   float tier = floor(kind * 3.999);
   float preset = tier < 1. ? .2 : tier < 2. ? .35 : tier < 3. ? .55 : .85;
-  float tall = mix(.3, 1., smoothstep(clearSky(), 1., weather)) * mix(mix(.45, 1.1, kind), preset, uDay);
+  float tall = mix(.3, 1., smoothstep(clearSky(), 1., weather)) * mix(mix(.45, 1.1, kind), preset, uClear);
   float hn = h / tall;
   if (hn >= 1.) return 0.;
   vec4 n = texture(uCloudShape, q * mix(.0008, .0004, kind));
@@ -60,7 +60,7 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
   if (d.y < .012) return vec4(0.);
   vec3 origin = vec3(cameraPosition.x, 0., cameraPosition.z);
   // Resolve the first cloud a ray meets: cap the march inside the layer.
-  float t0 = cloudBase() / d.y, t1 = min(cloudTop() / d.y, t0 + mix(3200., 2800., uDay));
+  float t0 = cloudBase() / d.y, t1 = min(cloudTop() / d.y, t0 + mix(3200., 2800., uClear));
   if (t0 > 20000.) return vec4(0.);
   const int STEPS = 64;
   float dt = (t1 - t0) / float(STEPS);
@@ -68,8 +68,11 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
   float cosA = dot(d, sun);
   float phase = mix(hg(cosA, .6), hg(cosA, -.25), .45);
   vec3 sunCol = mix(mix(vec3(.16,.2,.28), vec3(1.,.6,.42), uDawn), vec3(1.,.95,.86), uDay) * mix(2.5, 6., uDay);
+  // Low sun: clouds catch orange and pink light, warmest on their sunlit side.
+  sunCol = mix(sunCol, vec3(1.,.42,.18) * 5., twilight());
   vec3 ambTop = mix(mix(vec3(.035,.05,.08), vec3(.2,.19,.26), uDawn), vec3(.42,.6,.95), uDay);
   vec3 ambLow = mix(mix(vec3(.008,.012,.02), vec3(.07,.065,.09), uDawn), vec3(.2,.3,.56), uDay);
+  ambLow += twilight() * vec3(.22,.08,.12);
   float trans = 1.;
   vec3 light = vec3(0.);
   float misses = 0.;
@@ -92,7 +95,7 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
       // Flat dark bases, bright tops.
       vec3 amb = mix(ambLow * .7, ambTop, smoothstep(0., .7, h));
       vec3 c3 = sunCol * s * mix(.5, 1., powder) + amb;
-      float ext = 1. - exp(-den * dt * mix(.08, .16, uDay));
+      float ext = 1. - exp(-den * dt * mix(.08, .16, uClear));
       light += trans * ext * c3;
       trans *= 1. - ext;
       if (trans < .02) break;
@@ -103,18 +106,31 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
   return vec4(light * fade, (1. - trans) * fade);
 }
 vec3 toonSky(vec3 d, float h, float source, float core) {
-  float storm = 1. - uDay;
+  float storm = 1. - uFair;
   vec3 hor = toonHorizon(d);
   vec3 top = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.01,.12,.5), uDay);
+  // Twilight zenith: violet over the warm horizon band.
+  top = mix(top, vec3(.14,.09,.3), twilight() * .7);
   // Long, clearly visible gradient from horizon glow to deep zenith blue.
   // By day the blue deepens quickly above a thin bright horizon band.
   vec3 sky = mix(hor, top, pow(smoothstep(mix(-.02, -.01, uDay), mix(.75, .32, uDay), h), mix(.8, .5, uDay)));
   sky += uDay * vec3(.1,.1,.07) * exp(-max(h, 0.) * 110.);
-  vec3 sun = normalize(mix(uLight, vec3(.35, .6, -.72), uDay));
+  // The sun stays where the day's shadows say it is; only its strength
+  // follows the daylight, and it is gone in the overcast of the storm.
+  vec3 sun = daySunDir();
   float s = max(0., dot(d, sun));
-  sky += uDay * (vec3(1.,.9,.7) * pow(s, 900.) * 2. + vec3(1.,.85,.6) * pow(s, 40.) * .12);
+  // The sun shows in clear weather, from the moment it clears the horizon.
+  float shine = uToon * smoothstep(.35, .9, uClear) * smoothstep(-.03, .01, sun.y);
+  float low = 1. - smoothstep(.02, .3, sun.y);
+  // Wide glow: atmosphere around the sun, also seen through thin cloud.
+  sky += shine * mix(vec3(1.,.82,.55), vec3(1.,.45,.2), low) * (pow(s, 32.) * .22 + pow(s, 6.) * .07);
   vec4 cl = volumetricClouds(d, sun);
   vec3 col = sky * (1. - cl.a) + cl.rgb;
+  // Disc and tight halo sit behind the clouds: even a thin cloud edge hides
+  // the bright core (it is far brighter than anything in front of it).
+  float disc = smoothstep(.99935, .99965, s);
+  float sunCore = disc * 3. + pow(s, 260.) * .9;
+  col += shine * mix(vec3(1.,.94,.78), vec3(1.,.55,.28), low) * sunCore * pow(1. - cl.a, 6.);
   col = mix(col, vec3(.55,.6,.72), storm * uFlash * (.15 + source * .6) * (.3 + .7 * cl.a));
   col += vec3(.9,.95,1.) * core * uFlash * storm;
   return mix(hor, col, smoothstep(-.03, .05, d.y));

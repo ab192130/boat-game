@@ -1,4 +1,4 @@
-import { smooth } from '../simulation/math.ts'
+import { randomStream, smooth, TAU } from '../simulation/math.ts'
 
 export interface Isle {
   x: number
@@ -10,6 +10,48 @@ export interface Isle {
   lighthouse?: boolean
   // A small flashing navigation light, for islands without a lighthouse.
   beacon?: boolean
+}
+
+// The coastline is star-shaped around the island centre: one shore-radius
+// factor per angle. It is shared by the terrain, the props, the boat's
+// collision and (as a texture) the shallows in the sea shader. Sample j
+// covers angle ((j + .5) / N - .5) * TAU, matching atan(z, x) in GLSL.
+export const SHORE_SAMPLES = 256
+const shoreTables = new WeakMap<Isle, Float32Array>()
+export function shoreTable(isle: Isle) {
+  let table = shoreTables.get(isle)
+  if (table) return table
+  table = new Float32Array(SHORE_SAMPLES)
+  const rand = randomStream(9137 + Math.round(isle.x * 7 + isle.z * 3))
+  // An elongated body...
+  const axis = rand() * TAU
+  const stretch = 0.16 + rand() * 0.1
+  // ...with irregular bays and headlands at several scales...
+  const waves = [3, 4, 6, 9, 14, 21].map((f, k) => ({ f, amp: [0.07, 0.06, 0.045, 0.03, 0.018, 0.01][k], phase: rand() * TAU }))
+  // ...two headlands and one deep cove.
+  const bumps = [
+    { at: rand() * TAU, width: 0.2 + rand() * 0.1, amp: 0.22 },
+    { at: rand() * TAU, width: 0.14 + rand() * 0.08, amp: 0.16 },
+    { at: rand() * TAU, width: 0.16 + rand() * 0.06, amp: -0.2 },
+  ]
+  const wrap = (d: number) => Math.atan2(Math.sin(d), Math.cos(d))
+  for (let j = 0; j < SHORE_SAMPLES; j++) {
+    const a = ((j + 0.5) / SHORE_SAMPLES - 0.5) * TAU
+    let r = 1 + stretch * Math.cos(2 * (a - axis))
+    for (const w of waves) r += w.amp * Math.sin(w.f * a + w.phase)
+    for (const b of bumps) r += b.amp * Math.exp(-((wrap(a - b.at) / b.width) ** 2))
+    table[j] = Math.max(0.55, r)
+  }
+  shoreTables.set(isle, table)
+  return table
+}
+// Shore radius as a multiple of isle.radius in a given direction.
+export function shoreFactor(isle: Isle, angle: number) {
+  const table = shoreTable(isle)
+  const f = ((angle / TAU + 0.5) * SHORE_SAMPLES - 0.5 + SHORE_SAMPLES) % SHORE_SAMPLES
+  const i = Math.floor(f),
+    t = f - i
+  return table[i] * (1 - t) + table[(i + 1) % SHORE_SAMPLES] * t
 }
 
 // Shared by the CPU (boat physics) and the surface shader. Keep in sync with
@@ -71,7 +113,7 @@ export class Archipelago {
       const dx = hull.position.x - isle.x
       const dz = hull.position.z - isle.z
       const distance = Math.hypot(dx, dz)
-      const limit = isle.radius * 0.92 + clearance
+      const limit = isle.radius * shoreFactor(isle, Math.atan2(dz, dx)) * 0.92 + clearance
       if (distance >= limit || distance === 0) continue
       hull.position.x = isle.x + (dx / distance) * limit
       hull.position.z = isle.z + (dz / distance) * limit

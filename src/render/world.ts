@@ -2,6 +2,7 @@ import {
   BufferGeometry,
   Camera,
   ClampToEdgeWrapping,
+  DataTexture,
   Float32BufferAttribute,
   Mesh,
   RepeatWrapping,
@@ -60,12 +61,35 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     // Islands (x, z, radius, unused) and the direction the storm waves travel.
     uIsles: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
     uLee: { value: new Vector2(1, 0) },
+    // Sun shafts (debug-tunable): strength, reach (per-step decay), how
+    // painted they look (0 photographic, 1 stylised), tone bands, fan.
+    // Direction towards the sun; moves with the daylight.
+    uSunDir: { value: new Vector3(0.4, 0.3, -0.85).normalize() },
+    // Toon foam (debug-tunable): how far foam lifts from the water colour
+    // towards the sky colour, and how opaque each kind of foam is.
+    uFoamLift: { value: 0.85 },
+    uFoamCrest: { value: 0.6 },
+    uFoamWake: { value: 0.5 },
+    uFoamSurf: { value: 0.7 },
+    uRayStrength: { value: 1 },
+    uRayLength: { value: 0.9 },
+    uRayStyle: { value: 0 },
+    uRayBands: { value: 3 },
+    uRayFan: { value: 0.5 },
+    // Coastline per island: row i holds island i's shore-radius factor / 2 by angle.
+    uShore: { value: new DataTexture(new Uint8Array(4 * 4).fill(128), 1, 4) as Texture },
     // 0 through the night, rising to 1 at dawn.
     uDawn: { value: 0 },
     // Art direction switch: 0 realistic, 1 painterly toon (being migrated).
     uToon: { value: 0 },
     // Lookdev: 0 storm night, 1 clear day. Drives the toon palette only.
     uDay: { value: 0 },
+    // Fair weather alone (1 calm, 0 storm), independent of the time of day.
+    uFair: { value: 0 },
+    // Clear sky (1 - cloud cover), set on its own, apart from the wind.
+    uClear: { value: 0 },
+    // Rain amount, from the cloud cover (see Weather.rain).
+    uRain: { value: 1 },
   }
 }
 export type World = ReturnType<typeof worldUniforms>

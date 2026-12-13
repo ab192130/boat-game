@@ -125,7 +125,8 @@ export class Night {
 
   update(dt: number, hull: Hull) {
     if (this.over || dt <= 0) return
-    this.clock += dt * this.rate
+    // At dawn the clock rests; the sea stays open until the boat comes home.
+    this.clock = Math.min(this.rules.length, this.clock + dt * this.rate)
     const { x, z } = hull.position
     if (!this.departed && this.open(x, z)) this.departed = true
     // A flare that has gone out takes those still in the water with it.
@@ -161,8 +162,9 @@ export class Night {
       }
     }
 
-    if (this.departed && this.home(x, z)) this.finish('home')
-    else if (this.clock >= this.rules.length) this.finish('dawn')
+    // Only a return with someone or something aboard ends the night; sailing
+    // home empty-handed just carries on.
+    if (this.departed && this.aboard.length > 0 && !this.boarding && this.home(x, z)) this.finish('home')
   }
 
   private finish(state: NightState) {

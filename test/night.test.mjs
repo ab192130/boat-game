@@ -66,14 +66,20 @@ test('Returning home ends the night; those left in the water are lost', () => {
   assert.equal(r.lost, 3 - r.people)
 })
 
-test('Dawn ends the night at sea and costs one of the people on deck', () => {
+test('Coming home empty-handed does not end the night', () => {
+  const night = new Night(wreck(), home, open)
+  run(night, hull(0, -400), 1)
+  run(night, hull(0, -50), 1)
+  assert.equal(night.state, 'night')
+})
+
+test('Dawn does not end the night at sea', () => {
   const night = new Night(wreck(), home, open)
   run(night, hull(0, -700, true), 30)
   const people = night.aboard.filter((t) => t.kind === 'person').length
   run(night, hull(0, -700), nightRules.length)
-  assert.equal(night.state, 'dawn')
-  assert.equal(night.result().people, people - 1)
-  assert.equal(night.result().lost, 3 - (people - 1))
+  assert.equal(night.state, 'night')
+  assert.equal(night.aboard.filter((t) => t.kind === 'person').length, people)
 })
 
 test('A held boat stays in place against the current', () => {
@@ -116,7 +122,8 @@ test('Sailing around inside the home lee never ends the night', () => {
   assert.equal(night.state, 'night')
   night.update(0.1, hull(-57, -700))
   night.update(0.1, hull(-57, -9))
-  assert.equal(night.state, 'home')
+  // Empty-handed: still out.
+  assert.equal(night.state, 'night')
 })
 
 test('Stopping at the first prompt on the way to the flare brings every person within reach', () => {

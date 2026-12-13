@@ -1,5 +1,13 @@
 uniform sampler2D uN0, uN1, uN2, uFoam, uWash;
 uniform vec4 uIsles[4];
+uniform sampler2D uShore;
+uniform float uFoamLift, uFoamCrest, uFoamWake, uFoamSurf;
+// Signed distance (roughly) to island i's coastline; see shoreTable().
+float isleShore(vec4 isle, float row, vec2 p) {
+  vec2 d = p - isle.xy;
+  float f = texture2D(uShore, vec2(atan(d.y, d.x) / 6.2831853 + .5, row)).r * 2.;
+  return length(d) - isle.z * f * .92;
+}
 uniform vec2 uOrigin;
 uniform float uInvSize;
 varying vec3 vWorld;
@@ -64,6 +72,12 @@ void main() {
   float along = 1.-smoothstep(5.8,6.9,abs(local.y));
   float side = exp(-sq((rim-.33)*.84))*along;
   float churn = max(max(wake.r,wake.g),side * (.23+.77*speed));
+  // A hull lying still rocks in the swell and keeps a broken ring of lapping
+  // foam around it; it thins out once the boat is under way.
+  float ring = exp(-sq((rim - .9) * .38)) * (1. - smoothstep(6.2, 9.5, abs(local.y)));
+  float lap = smoothstep(.35, .75, .5 + .5 * sin(uTime * 1.7 + local.y * .9 + n1.x * 6.)) * .5 + .5;
+  // By toon day the drawn ripple rings below take its place.
+  churn = max(churn, ring * lap * (1. - speed) * .45 * (1. - dayK()) * smoothstep(.3, .65, .5 + n1.y * 1.4));
   float shipShadow = (1.-smoothstep(0.,2.3,rim)) * (1.-smoothstep(5.8,8.5,abs(local.y)));
   vec2 slope = n0 + n1*(.78 + .67*w0.b) + n2*(.82+.51*w1.b) + tiny*1.48 + rain*1.04;
   // At a grazing angle the horizontal ripple map is squeezed into thin
@@ -81,7 +95,8 @@ void main() {
   slope += vRogue.xy;
   // Painted sea: drop the fine ripple detail that reads as photographic
   // noise; keep the swell shapes so the water reads as broad soft forms.
-  if (uToon > .5) slope = mix(slope, n0 + n1*.55 + vRogue.xy, .8*uDay);
+  // In full toon daylight only the long swell remains: calm painted water.
+  if (uToon > .5) slope = mix(slope, n0 * .7 + vRogue.xy, mix(.8, .96, smoothstep(.3, .8, uDay)) * uDay);
   vec3 normal = normalize(vec3(slope.x,1.,slope.y));
   normal = normalize(normal+eye*(.27*grazing*max(0.,.174-dot(normal,eye))));
   float noV = sat(dot(normal,eye));
@@ -103,7 +118,10 @@ void main() {
     vec3 deepC = mix(mix(vec3(.002,.009,.018), vec3(.03,.05,.08), uDawn), vec3(.0,.07,.19), uDay);
     vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), vec3(.0,.2,.36), uDay);
     float lift = sat(top * .65 + curl * .55 + back * .6);
-    scatter = mix(deepC, tealC, smoothstep(.35, .9, lift)) * (1. + uFlash * 1.5);
+    // By day the lift is laid in as flat painted bands with soft seams.
+    float lb = smoothstep(.35, .9, lift) * 3.;
+    float banded = (floor(lb) + smoothstep(.75, 1., fract(lb))) / 3.;
+    scatter = mix(deepC, tealC, mix(smoothstep(.35, .9, lift), banded, uDay)) * (1. + uFlash * 1.5);
     // Light glowing through thin crests: the signature stylised-sea band.
     scatter += uDay * vec3(.02,.28,.32) * smoothstep(.45, .95, top) * (.4 + .6*back);
     vec3 skyUp = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.16,.4,.72), uDay);
@@ -120,7 +138,7 @@ void main() {
     for (int i = 0; i < 4; i++) {
       vec4 isle = uIsles[i];
       if (isle.z <= 0.) continue;
-      shore = min(shore, length(vWorld.xz - isle.xy) - isle.z * .92);
+      shore = min(shore, isleShore(isle, (float(i) + .5) / 4., vWorld.xz));
     }
     // Break the circular shelf with slow noise so it reads as reef and sand
     // patches, not a ring; fade it gently into the deep blue.
@@ -136,7 +154,9 @@ void main() {
     mirror *= 1. - .5 * shelf * uDay;
   }
   vec3 water = mix(scatter,mirror,fresnel) + whiteFlash*(sun+strike)*(.09+fresnel);
-  water *= (.49 + .58*shadow)*(.55+.45*vLight)*(1.-.78*shipShadow);
+  // Toon day: no noisy self-shadowing of the ripples, only the ship's shade.
+  float shade = mix(.49 + .58*shadow, .97, uToon * uDay);
+  water *= shade*(.55+.45*vLight)*(1.-.78*shipShadow);
 
   // The breakup mask advects with the choppy displacement. Fine foam decays
   // faster than the long windrows left behind the large breaking fronts.
@@ -159,6 +179,8 @@ void main() {
   foam *= .12 + .88*vCalm;
   // Fair weather: only crisp crest caps and wake, no grey lace everywhere.
   if (uToon > .5) foam = mix(foam, smoothstep(.45, .7, foam), uDay);
+  // Kept apart for the toon look, where each kind of foam has its own weight.
+  float crestF = foam, surfF = 0., coastD = 1e5;
   foam = max(foam,wash);
   if (uToon > .5) {
     // A soft white surf line where the water meets the sand.
@@ -166,9 +188,11 @@ void main() {
     for (int i = 0; i < 4; i++) {
       vec4 isle = uIsles[i];
       if (isle.z <= 0.) continue;
-      coast = min(coast, length(vWorld.xz - isle.xy) - isle.z * .92);
+      coast = min(coast, isleShore(isle, (float(i) + .5) / 4., vWorld.xz));
     }
     float surfLine = exp(-sq((coast - 4. - 2.5 * sin(uTime * .8 + vWorld.x * .05)) * .25));
+    surfF = surfLine * uDay;
+    coastD = coast;
     foam = max(foam, surfLine * .8 * uDay);
   }
   float wall = smoothstep(5.,58.,vRogue.z) * (1.-smoothstep(8.,93.,vRogue.w));
@@ -196,6 +220,17 @@ void main() {
   vec3 bubbles = vec3(.386,.521,.69) * (.12+.374*shadow+.34*diffuse) * aeration;
   bubbles *= (.61+.39*vLight);
   bubbles += whiteFlash * uFlash * (.176+diffuse*.48);
+  // Toon day: foam is white paint lit by the weather: bright white in sun,
+  // soft grey under overcast, warm when the sun is low.
+  // Never pure white (that is kept for the sun, glints and cloud tops): an
+  // off-white with a sky-cyan cast on the lit side, a pale turquoise-grey on
+  // the side turned from the sun.
+  vec3 sunWhite = mix(sunTint() * .62, vec3(.74,.85,.9), smoothstep(.1, .35, uSunDir.y));
+  vec3 foamShade = vec3(.4,.6,.68);
+  float foamLit = smoothstep(.15, .6, dot(normal, uSunDir) * .5 + .5);
+  vec3 paint = mix(foamShade, sunWhite, foamLit);
+  paint = mix(vec3(.6,.66,.74), paint, .35 + .65 * uClear) * (.4 + .65 * uDay);
+  bubbles = mix(bubbles, paint, dayK());
   bubbles *= 1.-.46*shipShadow;
   float clear = 0.;
   if (any(greaterThan(uEncounter.xyz,vec3(0.)))) {
@@ -239,7 +274,62 @@ void main() {
       water += uEncounter.y*transmission*(.167*bells+.063*soft+.42*halo+.16*wide)*shafts;
     }
   }
-  water = mix(water,bubbles,foam*.93);
+  // Toon day: thin foam lets the water colour through at its edges.
+  // Toon: foam is a translucent veil over the water, opaque only where thick.
+  // The night and storm keep the full painted foam; the relative toon foam
+  // takes over as the day comes up.
+  vec3 nightFoam = mix(water,bubbles,foam*.93);
+  if (dayK() > 0.) {
+    // Toon foam is set relative to the scene, not as a fixed white: the water
+    // lifted towards the horizon sky, lighter on the side facing the sun.
+    // So it is always a step brighter than the water beneath it, and it
+    // follows day, sunset, night and rain without its own colour.
+    vec3 skyRef = toonHorizon(normalize(vec3(-eye.x, 0., -eye.z) + 1e-4));
+    // Near white in clear sun, pulled to the sky colour as the light falls.
+    vec3 white = vec3(.93,.97,.98) * (.75 + .25 * foamLit) * (.35 + .65 * uDay);
+    vec3 lifted = mix(water, mix(skyRef, white, .35 + .45 * uClear), uFoamLift);
+    lifted *= 1. - .46 * shipShadow;
+    // Each kind of foam has its own opacity; rogue walls count as crest.
+    crestF = max(crestF, wall * foam);
+    float body = crestF * uFoamCrest;
+    // Drawn foam: thin crisp strokes of lace with water showing between
+    // them, filling in solid only at the densest heart of a cap.
+    float strands = smoothstep(.5, .56, lace * .75 + detail * .45 + body * .35);
+    float cover = sat(body * 1.6) * mix(strands, 1., smoothstep(.75, 1., body));
+    float wobble = (n1.x + n2.y) * .45;
+    // Shore: two or three thin drawn lines running parallel to the beach,
+    // creeping in towards the sand and breaking up as they go.
+    float sPhase = (coastD - 2.) * .16 + wobble * .4 - uTime * .22;
+    float sAa = fwidth(sPhase) + 1e-4;
+    float sLine = smoothstep(.5 - max(.05, sAa) - sAa, .5 - max(.05, sAa), abs(fract(sPhase) - .5));
+    float sBand = smoothstep(-1., 2., coastD) * (1. - smoothstep(10., 22., coastD));
+    float sBreak = smoothstep(.12, .3, detail + .3 * n1.y);
+    cover = max(cover, sLine * sBand * sBreak * uFoamSurf * 1.4);
+    // Open water: short curly drawn strokes scattered over the swell, one
+    // possible stroke per cell, set along the wind, each fading in and out.
+    vec2 sp = vWorld.xz * .07 + vec2(uTime * .03, uTime * .01);
+    vec2 cell = floor(sp);
+    vec2 cf = fract(sp) - .5;
+    float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    float h2 = fract(h1 * 17.31 + .13);
+    float ang = .45 + (h2 - .5) * .9;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 q = vec2(dot(cf, dir), dot(cf, vec2(-dir.y, dir.x))) + (vec2(h2, h1) - .5) * .3;
+    q.y += sin(q.x * 10. + h1 * 6.3) * .05 + q.x * q.x * (h1 - .5) * .8;
+    float tapr = 1. - smoothstep(.0, .26, abs(q.x));
+    float sw = .034 * tapr;
+    // Antialias from the continuous cell coordinate: q jumps at cell seams.
+    float qAa = length(fwidth(sp)) * .8 + 1e-4;
+    float stroke = (1. - smoothstep(sw, sw + qAa, abs(q.y))) * tapr;
+    float blink = smoothstep(-.2, .5, sin(uTime * .35 + h1 * 40.));
+    stroke *= step(.3, h1) * blink * smoothstep(.05, .45, top) * (1. - smoothstep(150., 420., dist));
+    cover = max(cover, stroke * uFoamCrest * 1.5);
+    // Full drawn style once there is real daylight; the night foam only
+    // returns through dusk.
+    water = mix(nightFoam, mix(water, lifted, cover), uToon * smoothstep(.15, .5, uDay));
+  } else {
+    water = nightFoam;
+  }
   // Moving bronze highlights from deck floods, wash lights and lit windows.
   if (dist < 106.) {
     float glow = lamp(uDeckL - vWorld,normal,eye) + lamp(uDeckR - vWorld,normal,eye);

@@ -1,4 +1,6 @@
-uniform sampler2D frame, tight, broad, halo;
+uniform sampler2D frame, tight, broad, halo, rays;
+uniform float uSunOn, uRayStrength, uRayStyle, uRayBands, uRayFan;
+uniform vec2 uSunUv;
 uniform float uTime, uIris, uWet, uFlash, uToon, uDay;
 uniform vec2 uSize;
 float hash(vec2 p) {
@@ -70,6 +72,32 @@ vec3 resolveEdges(vec2 uv) {
   vec3 filtered=l<low||l>high?mid:far;
   return mix(c,filtered,.71*smoothstep(.055,.24,width));
 }
+// Painted sun rays, the way a concept painter lays them in: a few clean
+// blades fanning from the sun with crisp edges, flat tone bands instead of a
+// smooth photographic falloff, warm at the sun and paler further out.
+vec3 sunRays(vec2 uv) {
+  float r = texture2D(rays, uv).r;
+  vec3 photo = r * vec3(1., .86, .62) * 3.;
+  vec2 d = (uv - uSunUv) * vec2(uSize.x / uSize.y, 1.);
+  float dist = length(d);
+  float a = atan(d.y, d.x) + uTime * .012;
+  // Blades: a slow angular pattern, sharpened into distinct beams.
+  float blades = .5 + .5 * sin(a * 9. + 1.7 * sin(a * 4. + 1.3));
+  blades *= .6 + .4 * (.5 + .5 * sin(a * 23. + 2.1));
+  float fan = mix(1., smoothstep(.42, .58, blades), uRayFan);
+  // Flat bands: step the light into a few tones with soft edges.
+  float lit = r * 4.2;
+  float tones = 0.;
+  for (int i = 1; i <= 6; i++) {
+    if (float(i) > uRayBands) break;
+    float t = float(i) / (uRayBands + 1.);
+    tones += smoothstep(t - .025, t + .025, lit);
+  }
+  tones /= max(1., uRayBands);
+  vec3 warm = mix(vec3(1., .8, .5), vec3(1., .95, .84), smoothstep(.05, .55, dist));
+  vec3 painted = tones * fan * warm * .55;
+  return mix(photo, painted, uRayStyle);
+}
 void main() {
   vec2 v = vUv*2.-1.;
   vec2 lens = vUv*vec2(uSize.x/uSize.y,1.);
@@ -84,6 +112,8 @@ void main() {
   // Toon daylight: the wide glow washes the sky grey, so keep only a trace.
   float clear = uToon * uDay;
   col += soft(tight,uv,3.7)*.113 + (soft(broad,uv,12.)*.201 + soft(halo,uv,28.)*.27) * (1. - .85*clear);
+  // Warm beams of sunlight, cut by whatever stands in front of the sun.
+  if (uSunOn > .001) col += sunRays(uv) * uSunOn * uRayStrength;
   col *= uIris*(1.-.186*mix(1., .35, clear)*dot(v,v));
   vec3 c = grade(col);
   // Anime grade: deeper saturation and a gentle S-curve so the zenith reads

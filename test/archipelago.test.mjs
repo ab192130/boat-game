@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Sea } from '../src/ocean/spectrum.ts'
-import { Archipelago, homeWaters } from '../src/world/archipelago.ts'
+import { Archipelago, homeWaters, shoreFactor } from '../src/world/archipelago.ts'
 
 const isle = { x: 0, z: 0, radius: 100, height: 40 }
 const waters = new Archipelago([isle], 1, 0)
@@ -32,9 +32,9 @@ test('Sea height in the lee varies far less than on open water', () => {
 })
 
 test('A hull that runs into an island is pushed back to the shore and slowed', () => {
-  const hull = { position: { x: 50, z: 0 }, speed: 10 }
+  const hull = { position: { x: 30, z: 0 }, speed: 10 }
   assert.equal(waters.collide(hull), true)
-  assert.ok(Math.hypot(hull.position.x, hull.position.z) >= isle.radius * 0.92)
+  assert.ok(Math.hypot(hull.position.x, hull.position.z) >= isle.radius * shoreFactor(isle, 0) * 0.92 - 1e-6)
   assert.ok(hull.speed < 10)
   const clear = { position: { x: 500, z: 0 }, speed: 10 }
   assert.equal(waters.collide(clear), false)

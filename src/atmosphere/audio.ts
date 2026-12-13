@@ -249,7 +249,7 @@ class Mixer {
       this.hit(now, 0.64 * boat.slam * front, 155, 1.18, false, this.bow)
       this.hit(now + 0.032, 0.47 * boat.slam * front, 2461, 1.98, true, this.bow)
     }
-    if (thunder && fair < 0.5) {
+    if (thunder) {
       this.hit(now, 1.31, 190, 2.1)
       this.hit(now + 0.048, 0.48, 1147, 1.46, true)
       for (let i = 0; i < 10; i++) {
