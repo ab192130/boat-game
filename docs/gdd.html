@@ -125,6 +125,7 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 <li><b>No instant death, no hit points.</b> Loss is gradual and comes from a chain of mistakes.</li>
 <li><b>Simple rules, grounded presentation.</b> Few rule states, shown in the world. No arcade lives, no simulator subsystems.</li>
 <li><b>Stakes are what the player cares about.</b> People, cargo, and the time left before dawn.</li>
+<li><b>Information the decision needs is always shown.</b> “Few numbers” never means hiding what a decision depends on. Time is always readable.</li>
 </ul>
 
 <h2 id="loops"><span>6</span>Game loops</h2>
@@ -158,6 +159,7 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 <ul>
 <li>Lightning lights the whole scene for about a second: islands, rocks, wrecks, people in the water, the next wave.</li>
 <li>Flares fired by people in distress keep burning for a while, so a target seen in a flash can be found again.</li>
+<li><b>Each flare is a local clock.</b> It burns for a fixed time and visibly fades before it goes out. When it goes out, those still in the water there are lost. This, not dawn, is what makes the player hurry.</li>
 <li>Each lighthouse has its own beam rhythm. The home lighthouse is always visible and always leads home.</li>
 <li>Little HUD and no minimap during the night.</li>
 </ul>
@@ -179,7 +181,8 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 
 <h3>8.7 Dawn and failure</h3>
 <ul>
-<li><b>The clock is dawn.</b> The sky slowly greys. There is no timer on screen.</li>
+<li><b>The clock is dawn.</b> A small night dial at the top of the screen shows the moon setting and the sun rising, like Dredge’s time dial; no numbers. The sky greying is atmosphere, not the clock.</li>
+<li><b>The storm is strongest before dawn.</b> The last part of the night is the most dangerous, not the safest.</li>
 <li><b>Caught at sea by dawn.</b> The storm throws the boat ashore. The boat is damaged and some of the people on deck are lost.</li>
 <li><b>Sinking.</b> The night ends. The keeper survives; the people on deck do not.</li>
 <li><b>The game always continues.</b> There is no restart and no reset of progress.</li>
@@ -205,6 +208,7 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 <p>The list of improvements is not designed yet (see Open questions).</p>
 
 <h2 id="world"><span>9</span>World</h2>
+<p><b>Level design rule: distances are measured in time.</b> Routes are sized against the length of the night, so that one target is comfortable and two are a gamble. The shelter sits between home and the far water, so the rhythm is: cross, breathe in the lee, go further.</p>
 <p>An open archipelago around the home lighthouse, with no fixed routes. Geography carries the rules:</p>
 <ul>
 <li><b>Islands are shelter</b> (8.6).</li>
@@ -219,9 +223,18 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 <p class="note"><b>Not written yet.</b> The story itself is still open.</p>
 
 <h2 id="art"><span>11</span>Art and audio direction</h2>
-<p><b>Visual.</b> Realistic, painterly storm at night: deep teal sea, white foam, black sky. The only warm colours are human: the red hull, amber cabin windows, lanterns, flares, the lighthouse beam. Lightning turns the whole scene white for an instant. Day is pale and quiet, in the same palette.</p>
+<p><b>Visual: painterly toon.</b> Stylised, not realistic. Direction: between Dredge (dark, foggy, fearful, readable) and Sea of Thieves (stylised storm waves). The current realistic renderer is moved towards this step by step, one element at a time, each behind a switch until it is accepted.</p>
+<ul>
+<li><b>Shapes:</b> simple, strong silhouettes, little surface detail. A person, a crate, a wreck must read at a glance.</li>
+<li><b>Shading:</b> 2 to 3 tones per surface with soft-edged steps, no photographic falloff.</li>
+<li><b>Palette:</b> hand-picked, small. Night is cold (ink blue, slate, teal); everything human is warm (red hull, amber windows, lanterns, flares, the lighthouse beam). Dawn brings grey-violet light and a warm band in the east. Day is pale and quiet in the same family.</li>
+<li><b>Atmosphere over detail:</b> fog, light shafts and silhouettes carry depth and mood.</li>
+<li><b>Sea:</b> the wave simulation stays; its look is simplified into colour bands and drawn foam lines.</li>
+<li><b>Lightning</b> turns the whole scene into a flat, bright silhouette for an instant.</li>
+<li><b>Order of migration:</b> sky, then sea colour and foam, then islands and props, then the boat.</li>
+</ul>
 <p><b>Audio.</b> Audio carries the threat. Every wave is heard before it is seen; direction must be readable on headphones and on phone speakers. Thunder follows lightning with a delay that tells distance. People on deck can be heard. Music is sparse and used for relief, not for action.</p>
-<p><b>UI.</b> Diegetic first: the state of the boat, the deck and the people is shown in the world. On-screen UI is limited to the wave direction cue, interaction prompts, and menus in the lighthouse.</p>
+<p><b>UI.</b> Diegetic first: the state of the boat, the deck and the people is shown in the world. On-screen UI is limited to the night dial, the wave direction cue, interaction prompts, and menus in the lighthouse.</p>
 
 <h2 id="scope"><span>12</span>Scope</h2>
 <h3>12.1 MVP: one night (vertical slice)</h3>
@@ -229,10 +242,10 @@ footer{color:var(--dim);font-size:14px;margin-top:60px}
 <div><h3>In</h3><ul>
 <li>The existing night storm scene, one zone.</li>
 <li>A home island with a lighthouse and one shelter island, with one open-water crossing between them.</li>
-<li>One wreck with three people in the water and a few crates, revealed by lightning and a flare.</li>
+<li>Two wrecks, each marked by a flare that burns down: a near one on the way to the shelter (fewer people, long flare) and a far one out in open water (more people, short flare). There is not room on deck for everyone; reaching both is possible but tight.</li>
 <li>Stop and take, room for 4 on deck, load affecting handling.</li>
 <li>Telegraphed rogue waves with visible consequences.</li>
-<li>Dawn as the clock; soft failure.</li>
+<li>A six-minute night with a night dial; soft failure.</li>
 </ul></div>
 <div><h3>Out</h3><ul>
 <li>Day scene and fishing</li><li>Lighthouse hub and improvements</li><li>Harbours and other zones</li><li>Story</li><li>Menus</li>

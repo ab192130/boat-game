@@ -300,6 +300,22 @@
         line-height: 1.6;
         cursor: pointer;
       }
+      #dial {
+        position: fixed;
+        left: 50%;
+        top: max(10px, env(safe-area-inset-top));
+        transform: translateX(-50%);
+        width: 180px;
+        pointer-events: none;
+        opacity: 0.95;
+        filter: drop-shadow(0 1px 3px #000c);
+      }
+      #dial svg {
+        display: block;
+        width: 100%;
+        overflow: visible;
+      }
+      #dial[hidden],
       #result[hidden],
       #prompt[hidden] {
         display: none;
@@ -524,6 +540,15 @@
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 8h12" /></svg>
         </button>
       </div>
+    </div>
+    <div id="dial" aria-hidden="true" hidden>
+      <svg viewBox="0 0 120 42">
+        <path d="M6 36 A54 30 0 0 1 114 36" fill="none" stroke="#f6f5f055" stroke-width="2.5" />
+        <path id="dial-past" d="M6 36" fill="none" stroke="#f6f5f0dd" stroke-width="2.5" />
+        <line x1="0" y1="36" x2="120" y2="36" stroke="#f6f5f066" stroke-width="1" />
+        <circle id="dial-sun" cx="114" cy="36" r="7" fill="#ffb36b" opacity="0.25" />
+        <circle id="dial-moon" cx="6" cy="36" r="6" fill="#dfe8ff" />
+      </svg>
     </div>
     <button id="prompt" type="button" hidden></button>
     <div id="result" role="status" hidden></div>

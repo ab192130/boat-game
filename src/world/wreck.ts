@@ -7,6 +7,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Vector3,
+  Vector4,
 } from 'three'
 import common from '../render/common.glsl?raw'
 import type { World } from '../render/world.ts'
@@ -30,7 +31,7 @@ void main() {
 const litFragment = `
 uniform vec3 uColor;
 uniform float uTape;
-uniform vec4 uFlare;
+uniform vec4 uFlares[2];
 varying vec3 vPos;
 varying vec3 vNormal;
 void main() {
@@ -49,16 +50,18 @@ void main() {
   // The boat's own deck lamps light those taken aboard.
   vec3 l = uDeckL - vPos, r = uDeckR - vPos;
   color += uColor * incandescent * (.6 / (1. + dot(l, l) * .8) + .6 / (1. + dot(r, r) * .8)) * (.35 + .65 * sat(dot(n, normalize(l + r))));
-  // The flare lights everything floating near it.
-  vec3 toFlare = uFlare.xyz - vPos;
-  float near = 1. / (1. + dot(toFlare, toFlare) * .06);
-  color += uColor * vec3(1., .16, .08) * near * uFlare.w * .5 * (.3 + .7 * sat(dot(n, normalize(toFlare))));
+  // Each flare lights everything floating near it.
+  for (int i = 0; i < 2; i++) {
+    vec3 toFlare = uFlares[i].xyz - vPos;
+    float near = 1. / (1. + dot(toFlare, toFlare) * .06);
+    color += uColor * vec3(1., .16, .08) * near * uFlares[i].w * .5 * (.3 + .7 * sat(dot(n, normalize(toFlare))));
+  }
   gl_FragColor = vec4(air(color, -eye, dist), 1.);
 }`
 
-function lit(world: World, flare: { value: number[] }, color: [number, number, number], tape = 0) {
+function lit(world: World, flare: { value: Vector4[] }, color: [number, number, number], tape = 0) {
   return new ShaderMaterial({
-    uniforms: { ...world, uColor: { value: color }, uTape: { value: tape }, uFlare: flare },
+    uniforms: { ...world, uColor: { value: color }, uTape: { value: tape }, uFlares: flare },
     vertexShader: litVertex,
     fragmentShader: common + litFragment,
   })
@@ -89,7 +92,7 @@ const deckLevel = 1.05
 
 export function makeWreck(world: World, night: Night, boat: Object3D) {
   const group = new Group()
-  const flare = { value: [0, 0, 0, 1] }
+  const flare = { value: [new Vector4(), new Vector4()] }
   const jacket = lit(world, flare, [0.62, 0.2, 0.05], 1)
   const skin = lit(world, flare, [0.35, 0.26, 0.21])
   const wood = lit(world, flare, [0.3, 0.2, 0.11])
@@ -98,11 +101,7 @@ export function makeWreck(world: World, night: Night, boat: Object3D) {
   const people = new Map<Target, Group>()
   const crates = new Map<Target, Mesh>()
   const crate = new BoxGeometry(1.1, 0.75, 0.9)
-  let cx = 0,
-    cz = 0
   for (const target of night.targets) {
-    cx += target.x / night.targets.length
-    cz += target.z / night.targets.length
     if (target.kind === 'person') {
       const body = figure(jacket, skin)
       people.set(target, body)
@@ -114,14 +113,16 @@ export function makeWreck(world: World, night: Night, boat: Object3D) {
     }
   }
 
-  // The overturned hull, keel up, settling by the stern.
-  const hull = new Mesh(new BoxGeometry(3.2, 1.6, 9.5), steel)
-  hull.rotation.set(0.12, 0.6, 2.9)
-  group.add(hull)
-
-  // A hand flare on the hull: the mark to remember once lightning has passed.
-  const glow = makeGlow(world, [1, 0.12, 0.05], 40)
-  group.add(glow.points)
+  // Each site: an overturned hull, keel up, with a hand flare held up at
+  // one end, the mark to remember once lightning has passed.
+  const hullShape = new BoxGeometry(3.2, 1.6, 9.5)
+  const wrecks = night.sites.slice(0, 2).map((site, i) => {
+    const hull = new Mesh(hullShape, steel)
+    hull.rotation.set(0.12, 0.6 + i * 1.9, 2.9)
+    const glow = makeGlow(world, [1, 0.12, 0.05], 40)
+    group.add(hull, glow.points)
+    return { site, hull, glow }
+  })
 
   // On deck, those taken aboard stand or sit in the boat's own frame.
   const onDeck: Object3D[] = []
@@ -143,14 +144,20 @@ export function makeWreck(world: World, night: Night, boat: Object3D) {
     group,
     update(time: number, sea: Sea) {
       const water = (x: number, z: number) => sea.height(x, z)
-      hull.position.set(cx + 2, water(cx + 2, cz + 1) - 0.4, cz + 1)
-      const flicker = 0.75 + 0.25 * Math.sin(time * 23) * Math.sin(time * 7.3)
-      // Held up at the end of the hull, above the people around it.
-      const fx = cx - 1,
-        fz = cz + 4.5
-      glow.points.position.set(fx, hull.position.y + 2.2, fz)
-      glow.material.uniforms.uOn.value = flicker
-      flare.value = [fx, hull.position.y + 2.2, fz, flicker * 1.4]
+      wrecks.forEach(({ site, hull, glow }, i) => {
+        hull.position.set(site.x + 2, water(site.x + 2, site.z + 1) - 0.4, site.z + 1)
+        // The flare gutters and fades over its last half minute, then dies.
+        const left = night.flareLeft(i)
+        const strength = Math.min(1, left / 30) * (left < 30 ? 0.6 + 0.4 * Math.sin(time * 9) ** 2 : 1)
+        const flicker = (0.75 + 0.25 * Math.sin(time * 23 + i) * Math.sin(time * 7.3)) * strength
+        const fx = site.x - 1,
+          fy = hull.position.y + 2.2,
+          fz = site.z + 4.5
+        glow.points.position.set(fx, fy, fz)
+        glow.points.visible = left > 0
+        glow.material.uniforms.uOn.value = flicker
+        flare.value[i].set(fx, fy, fz, flicker * 1.4)
+      })
 
       for (const [target, body] of people) {
         body.visible = target.fate === 'water' || target.fate === 'boarding'

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Sea } from '../src/ocean/spectrum.ts'
 import { Vessel } from '../src/simulation/vessel.ts'
-import { Night, nightRules, wreckTargets } from '../src/simulation/night.ts'
+import { Night, nightRules, nightWrecks, wreckTargets } from '../src/simulation/night.ts'
 import { homeWaters } from '../src/world/archipelago.ts'
 
 const home = (x, z) => Math.hypot(x, z) < 100
@@ -152,4 +152,36 @@ test('Stopping at the first prompt on the way to the flare brings every person w
     )
     assert.ok(far <= nightRules.reach, `from x=${x0}: farthest person ${far.toFixed(1)} m`)
   }
+})
+
+test('When a flare goes out, the people still in the water there are lost', () => {
+  const sites = [{ x: 0, z: -700, flare: 60 }]
+  const night = new Night(wreckTargets(0, -700, 0), home, open, sites)
+  run(night, hull(0, -700, true), 8)
+  const aboard = night.aboard.length
+  assert.ok(aboard >= 1)
+  run(night, hull(0, -400), 30)
+  assert.equal(night.targets.filter((t) => t.fate === 'lost').length, 0, 'flare still burning')
+  run(night, hull(0, -400), 30)
+  const lost = night.targets.filter((t) => t.fate === 'lost')
+  assert.equal(lost.length, 3 - aboard)
+  assert.ok(lost.every((t) => t.kind === 'person'))
+  assert.equal(night.flareLeft(0), 0)
+})
+
+test('The MVP night has more people than deck room, and the routes fit the night only tightly', () => {
+  const { sites, targets } = nightWrecks()
+  const people = targets.filter((t) => t.kind === 'person').length
+  assert.ok(people > nightRules.deck)
+  const cruise = 15
+  const leg = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / cruise
+  const start = { x: -57, z: -9 }
+  const home = { x: -150, z: -20 }
+  const [near, far] = sites
+  // The far wreck can be reached before its flare dies...
+  assert.ok(leg(start, far) + 20 < far.flare)
+  // ...and doing both, with a stop at each, fits the night with little to spare.
+  const both = leg(start, far) + 25 + leg(far, near) + 20 + leg(near, home)
+  assert.ok(both < nightRules.length, `both wrecks ${both.toFixed(0)} s`)
+  assert.ok(both > nightRules.length * 0.7, `both wrecks ${both.toFixed(0)} s is too easy`)
 })

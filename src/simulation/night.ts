@@ -9,6 +9,16 @@ export interface Target {
   x: number
   z: number
   fate: Fate
+  // Index of the wreck site this target belongs to.
+  site: number
+}
+
+// A wreck marked by a hand flare. The flare burns for `flare` seconds; when
+// it goes out, the people still in the water there are lost.
+export interface Site {
+  x: number
+  z: number
+  flare: number
 }
 
 export interface Hull {
@@ -36,7 +46,7 @@ export interface NightRules {
 }
 
 export const nightRules: NightRules = {
-  length: 480,
+  length: 360,
   deck: 4,
   board: { person: 3.5, crate: 2.5 },
   reach: 52,
@@ -57,8 +67,11 @@ export class Night {
   state: NightState = 'night'
   progress = 0
   boarding: Target | null = null
+  // Debug: how fast the night clock runs (0 freezes it).
+  rate = 1
   private departed = false
   readonly targets: Target[]
+  readonly sites: Site[]
   readonly rules: NightRules
   // True inside the sheltered lee of the home island.
   private readonly home: (x: number, z: number) => boolean
@@ -70,9 +83,11 @@ export class Night {
     targets: Target[],
     home: (x: number, z: number) => boolean,
     open: (x: number, z: number) => boolean,
+    sites: Site[] = [],
     rules: NightRules = nightRules,
   ) {
     this.targets = targets
+    this.sites = sites
     this.home = home
     this.open = open
     this.rules = rules
@@ -84,6 +99,11 @@ export class Night {
   // 0 at dusk, 1 at dawn.
   get time() {
     return Math.min(1, this.clock / this.rules.length)
+  }
+  // Seconds of flare left at a site; Infinity for a site without one.
+  flareLeft(site: number) {
+    const s = this.sites[site]
+    return s ? Math.max(0, s.flare - this.clock) : Infinity
   }
   get aboard() {
     return this.targets.filter((t) => t.fate === 'deck')
@@ -105,9 +125,13 @@ export class Night {
 
   update(dt: number, hull: Hull) {
     if (this.over || dt <= 0) return
-    this.clock += dt
+    this.clock += dt * this.rate
     const { x, z } = hull.position
     if (!this.departed && this.open(x, z)) this.departed = true
+    // A flare that has gone out takes those still in the water with it.
+    for (const t of this.targets) {
+      if (t.kind === 'person' && t.fate === 'water' && this.flareLeft(t.site) <= 0) t.fate = 'lost'
+    }
 
     // Boarding only happens while stopped. Letting go leaves whoever is on the
     // rail in the water, where they can still be taken later.
@@ -169,8 +193,14 @@ export class Night {
 // MVP wreck: open water between the home island and the shelter island,
 // roughly straight ahead of the boat at the start. Everything floats within
 // one stop of each other so the decision is when to leave, not how to steer.
-export function wreckTargets(x = -40, z = -720): Target[] {
-  const at = (kind: Cargo, dx: number, dz: number): Target => ({ kind, x: x + dx, z: z + dz, fate: 'water' })
+export function wreckTargets(x = -40, z = -720, site = 0): Target[] {
+  const at = (kind: Cargo, dx: number, dz: number): Target => ({
+    kind,
+    x: x + dx,
+    z: z + dz,
+    fate: 'water',
+    site,
+  })
   return [
     at('person', -9, 4),
     at('person', 6, -8),
@@ -179,4 +209,19 @@ export function wreckTargets(x = -40, z = -720): Target[] {
     at('crate', 11, -1),
     at('crate', -15, -4),
   ]
+}
+
+// MVP night. Distances are measured in time at cruise (about 15 m/s):
+// start to near wreck ~45 s, start to far wreck ~2 min, far to near ~1.5 min,
+// far wreck home ~2 min 15 s. The night is six minutes. The near wreck is
+// safe and patient; the far one has more people and a short flare. Five
+// people and four places on deck: someone is always a choice.
+export function nightWrecks() {
+  const sites: Site[] = [
+    { x: -70, z: -650, flare: 330 },
+    { x: 500, z: -1900, flare: 210 },
+  ]
+  const near = wreckTargets(sites[0].x, sites[0].z, 0).filter((_, i) => i !== 2 && i !== 5)
+  const far = wreckTargets(sites[1].x, sites[1].z, 1)
+  return { sites, targets: [...near, ...far] }
 }

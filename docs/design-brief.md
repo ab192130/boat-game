@@ -64,6 +64,7 @@ These apply to every feature. A feature that breaks one is cut or redesigned.
 - **No instant death, no hit points.** Loss is gradual and comes from a chain of mistakes.
 - **Simple rules, grounded presentation.** Few rule states, shown in the world. No arcade lives, no simulator subsystems.
 - **Stakes are what the player cares about.** People, cargo, and the time left before dawn.
+- **Information the decision needs is always shown.** "Few numbers" never means hiding what a decision depends on. Time is always readable.
 
 ## 6. Game loops
 
@@ -104,6 +105,7 @@ The boat's condition is shown, not counted: a creaking hull, water washing over 
 
 - Lightning lights the whole scene for about a second: islands, rocks, wrecks, people in the water, the next wave.
 - Flares fired by people in distress keep burning for a while, so a target seen in a flash can be found again.
+- **Each flare is a local clock.** It burns for a fixed time and visibly fades before it goes out. When it goes out, those still in the water there are lost. This, not dawn, is what makes the player hurry.
 - Each lighthouse has its own beam rhythm. The home lighthouse is always visible and always leads home.
 - Little HUD and no minimap during the night.
 
@@ -126,7 +128,8 @@ The lee side of an island is calm: no rogue waves reach it. Shelters are where t
 
 ### 8.7 Dawn and failure
 
-- **The clock is dawn.** The sky slowly greys. There is no timer on screen.
+- **The clock is dawn.** A small night dial at the top of the screen shows the moon setting and the sun rising, like Dredge's time dial; no numbers. The sky greying is atmosphere, not the clock.
+- **The storm is strongest before dawn.** The last part of the night is the most dangerous, not the safest.
 - **Caught at sea by dawn.** The storm throws the boat ashore. The boat is damaged and some of the people on deck are lost.
 - **Sinking.** The night ends. The keeper survives; the people on deck do not.
 - **The game always continues.** There is no restart and no reset of progress.
@@ -158,6 +161,9 @@ The list of improvements is not designed yet (see Open questions).
 
 ## 9. World
 
+**Level design rule: distances are measured in time.** Routes are sized against the length of the night, so that one target is comfortable and two are a gamble. The shelter sits between home and the far water, so the rhythm is: cross, breathe in the lee, go further.
+
+
 An open archipelago around the home lighthouse, with no fixed routes. Geography carries the rules:
 
 - **Islands are shelter** (8.6).
@@ -176,11 +182,19 @@ The story itself is not written yet.
 
 ## 11. Art and audio direction
 
-**Visual.** Realistic, painterly storm at night: deep teal sea, white foam, black sky. The only warm colours are human: the red hull, amber cabin windows, lanterns, flares, the lighthouse beam. Lightning turns the whole scene white for an instant. Day is pale and quiet, in the same palette.
+**Visual: painterly toon.** Stylised, not realistic. Direction: between Dredge (dark, foggy, fearful, readable) and Sea of Thieves (stylised storm waves). The current realistic renderer is moved towards this step by step, one element at a time, each behind a switch until it is accepted.
+
+- **Shapes:** simple, strong silhouettes, little surface detail. A person, a crate, a wreck must read at a glance.
+- **Shading:** 2 to 3 tones per surface with soft-edged steps, no photographic falloff.
+- **Palette:** hand-picked, small. Night is cold (ink blue, slate, teal); everything human is warm (red hull, amber windows, lanterns, flares, the lighthouse beam). Dawn brings grey-violet light and a warm band in the east. Day is pale and quiet in the same family.
+- **Atmosphere over detail:** fog, light shafts and silhouettes carry depth and mood.
+- **Sea:** the wave simulation stays; its look is simplified into colour bands and drawn foam lines.
+- **Lightning** turns the whole scene into a flat, bright silhouette for an instant.
+- **Order of migration:** sky, then sea colour and foam, then islands and props, then the boat.
 
 **Audio.** Audio carries the threat. Every wave is heard before it is seen; direction must be readable on headphones and on phone speakers. Thunder follows lightning with a delay that tells distance. People on deck can be heard. Music is sparse and used for relief, not for action.
 
-**UI.** Diegetic first: the state of the boat, the deck and the people is shown in the world. On-screen UI is limited to the wave direction cue, interaction prompts, and menus in the lighthouse.
+**UI.** Diegetic first: the state of the boat, the deck and the people is shown in the world. On-screen UI is limited to the night dial, the wave direction cue, interaction prompts, and menus in the lighthouse.
 
 ## 12. Scope
 
@@ -190,10 +204,10 @@ The story itself is not written yet.
 
 - The existing night storm scene, one zone.
 - A home island with a lighthouse and one shelter island, with one open-water crossing between them.
-- One wreck with three people in the water and a few crates, revealed by lightning and a flare.
+- Two wrecks, each marked by a flare that burns down: a near one on the way to the shelter (fewer people, long flare) and a far one out in open water (more people, short flare). There is not room on deck for everyone; reaching both is possible but tight.
 - Stop and take, room for 4 on deck, load affecting handling.
 - Telegraphed rogue waves with visible consequences.
-- Dawn as the clock; soft failure.
+- A six-minute night with a night dial; soft failure.
 
 **Out:** day scene, fishing, lighthouse hub and improvements, harbours, other zones, story, menus.
 
