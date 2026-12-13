@@ -33,8 +33,8 @@ export function debugPanel(game: {
     <label>Style <select id="dbg-style">
       <option value="0">realistic</option><option value="1">toon (sky)</option></select></label>
     <label>Time <input id="dbg-hour" type="range" min="0" max="24" step="0.05" value="19"> <span></span></label>
-    <label>Wind <input id="dbg-wind" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
-    <label>Clouds <input id="dbg-clouds" type="range" min="0" max="1" step="0.01" value="1"> <span></span></label>
+    <label>Wind <input id="dbg-wind" type="range" min="0" max="1" step="0.01" value="0"> <span></span></label>
+    <label>Clouds <input id="dbg-clouds" type="range" min="0" max="1" step="0.01" value="0"> <span></span></label>
     <div id="dbg-presets"></div>
     <b>Camera</b>
     <label>Look down <input id="dbg-ctilt" type="range" min="0" max="0.9" step="0.01" value="0"> <span></span></label>
@@ -44,6 +44,10 @@ export function debugPanel(game: {
     <label>Crests <input data-ray="uFoamCrest" type="range" min="0" max="1" step="0.01"> <span></span></label>
     <label>Wake <input data-ray="uFoamWake" type="range" min="0" max="1" step="0.01"> <span></span></label>
     <label>Surf <input data-ray="uFoamSurf" type="range" min="0" max="1" step="0.01"> <span></span></label>
+    <label>Line size <input data-ray="uLineSize" type="range" min="0.3" max="3" step="0.05" value="3"> <span></span></label>
+    <label>Calm lines <input data-ray="uLineCalm" type="range" min="0" max="1" step="0.01" value="0.8"> <span></span></label>
+    <label>Line reach <input data-ray="uLineReach" type="range" min="100" max="2000" step="10" value="2000"> <span></span></label>
+    <label>Clear round boat <input data-ray="uLineClear" type="range" min="0" max="120" step="1" value="120"> <span></span></label>
     <b>Sun rays</b>
     <label>Strength <input data-ray="uRayStrength" type="range" min="0" max="3" step="0.05"> <span></span></label>
     <label>Length <input data-ray="uRayLength" type="range" min="0.9" max="0.995" step="0.001"> <span></span></label>

@@ -1,6 +1,6 @@
 uniform float uTime, uFlash, uStorm, uDawn, uToon, uDay, uFair, uClear, uRain;
 uniform vec3 uLight, uBolt, uHull, uDeckL, uDeckR, uStern, uCabin;
-uniform vec3 uSearch, uForward, uSunDir;
+uniform vec3 uSearch, uForward, uSunDir, uMoonDir;
 uniform vec4 uAxis;
 uniform vec2 uSize;
 uniform sampler2D uSky;

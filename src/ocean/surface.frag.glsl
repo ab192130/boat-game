@@ -11,6 +11,8 @@ float isleShore(vec4 isle, float row, vec2 p) {
 // True distance to island i's coast from the baked, blurred field; the
 // polar estimate outside the baked tile. Keep in sync with shoreExtent().
 uniform sampler2D uShoreSdf;
+uniform sampler2D uLines;
+uniform float uLineSize, uLineCalm, uLineReach, uLineClear;
 float isleDist(vec4 isle, float i, vec2 p) {
   float e = isle.z * 1.6 + 200.;
   vec2 uv = (p - isle.xy) / (2. * e) + .5;
@@ -318,25 +320,42 @@ void main() {
     float sLap = exp(-sq((coastD - .8) * .7)) * smoothstep(.25, .5, sAlong);
     float surfDay = max(sWave * sDis * smoothstep(0., .12, sRoll), sLap * .8);
     cover = max(cover, surfDay * smoothstep(-2., 0., coastD) * uFoamSurf * 1.3);
-    // Open water: short curly drawn strokes scattered over the swell, one
-    // possible stroke per cell, set along the wind, each fading in and out.
-    vec2 sp = vWorld.xz * .07 + vec2(uTime * .03, uTime * .01);
-    vec2 cell = floor(sp);
-    vec2 cf = fract(sp) - .5;
-    float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-    float h2 = fract(h1 * 17.31 + .13);
-    float ang = .45 + (h2 - .5) * .9;
-    vec2 dir = vec2(cos(ang), sin(ang));
-    vec2 q = vec2(dot(cf, dir), dot(cf, vec2(-dir.y, dir.x))) + (vec2(h2, h1) - .5) * .3;
-    q.y += sin(q.x * 10. + h1 * 6.3) * .05 + q.x * q.x * (h1 - .5) * .8;
-    float tapr = 1. - smoothstep(.0, .26, abs(q.x));
-    float sw = .034 * tapr;
-    // Antialias from the continuous cell coordinate: q jumps at cell seams.
-    float qAa = length(fwidth(sp)) * .8 + 1e-4;
-    float stroke = (1. - smoothstep(sw, sw + qAa, abs(q.y))) * tapr;
-    float blink = smoothstep(-.2, .5, sin(uTime * .35 + h1 * 40.));
-    stroke *= step(.3, h1) * blink * smoothstep(.05, .45, top) * (1. - smoothstep(150., 420., dist));
-    cover = max(cover, stroke * uFoamCrest * 1.5);
+    // Open water: hand-drawn wave lines riding the crests. The sheet is laid
+    // in the displaced wave coordinates, so the lines bend and bunch with the
+    // swell, turned to lie along the crests (across the swell). They appear
+    // only where the wave is cresting and dissolve from their edges as the
+    // crest relaxes.
+    // The swell travels along (-.355, .935) (see directional() in
+    // spectrum.ts); its crests run across that.
+    vec2 swellDir = vec2(-.355, .935);
+    vec2 wq = vec2(dot(vWater.xy, vec2(swellDir.y, -swellDir.x)), dot(vWater.xy, swellDir));
+    // Stretched along the crests in a sea; unstretched (short, curly) when calm.
+    vec2 lineScale = mix(vec2(.028, .05), vec2(.05, .05), uFair) / uLineSize;
+    float sheet = texture2D(uLines, wq * lineScale).a;
+    float sheet2 = texture2D(uLines, wq * lineScale * .68 + vec2(.37, .61)).a;
+    // Calm water still reads as drawn: fewer, thinner lines on the tops of
+    // the gentle swell, there to describe the water's shape rather than
+    // foam. As the wind rises they thicken and join the breaking crests.
+    float lines = mix(max(sheet, sheet2 * .85), sheet, uFair * .7);
+    // Far off the sheet is minified into a blur and the lines would vanish:
+    // draw them at a larger scale there and relax the cut, so they thin and
+    // thin out towards the horizon instead of stopping.
+    float farK = smoothstep(120., 600., dist);
+    float farSheet = texture2D(uLines, wq * lineScale * .32 + vec2(.21, .43)).a;
+    lines = mix(lines, max(lines, farSheet * .8), farK);
+    // On a flat sea the swell tops are too low to pick them out, so calm
+    // lines are scattered by slow, drifting patches instead.
+    float patches = texture2D(uFoam, vWorld.xz * .0045 + vec2(uTime * .004, -uTime * .003)).r;
+    float calmTops = max(smoothstep(.42, .85, top), smoothstep(.45, .7, patches)) * uFair * uLineCalm;
+    float crestMask = max(smoothstep(.15, .7, curl * .8 + top * .45), calmTops);
+    float relax = farK * .06;
+    float crestLines = smoothstep(1.02 - crestMask - relax, 1.12 - crestMask - relax, lines);
+    crestLines *= 1. - smoothstep(uLineReach * .5, uLineReach, dist);
+    // Keep the water round the boat clear so the lines never crowd the
+    // hull, its wake and its own foam; they read further out.
+    float boatD = length(vWorld.xz - uHull.xz);
+    crestLines *= smoothstep(uLineClear * .4, uLineClear, boatD);
+    cover = max(cover, crestLines * uFoamCrest * 1.5);
     // Full drawn style once there is real daylight; the night foam only
     // returns through dusk.
     water = mix(nightFoam, mix(water, lifted, cover), uToon * smoothstep(.15, .5, uDay));

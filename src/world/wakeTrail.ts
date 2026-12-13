@@ -85,6 +85,53 @@ export function foamStrokeTexture(seed = 7): Texture {
   return texture
 }
 
+// A tileable sheet of hand-drawn wave lines for the open sea: short arcs
+// lying roughly along U (the crest direction), each swelling and tapering,
+// scattered so the sheet has no visible rows. Drawn once into a canvas.
+export function waveLinesTexture(seed = 17): Texture {
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const g = canvas.getContext('2d')!
+  g.strokeStyle = '#fff'
+  g.lineCap = 'round'
+  const rand = randomStream(seed)
+  const count = 42
+  for (let n = 0; n < count; n++) {
+    const cx = rand() * size,
+      cy = rand() * size
+    const len = 40 + rand() * 90
+    const bend = (rand() - 0.5) * 0.9
+    const tilt = (rand() - 0.5) * 0.35
+    const thick = 2.5 + rand() * 4.5
+    const steps = 30
+    // Draw each arc at the 9 wrapped offsets so the sheet tiles.
+    for (let ox = -1; ox <= 1; ox++)
+      for (let oy = -1; oy <= 1; oy++)
+        for (let i = 0; i < steps; i++) {
+          const pt = (u: number) => {
+            const x = (u - 0.5) * len
+            const y = bend * (x * x) / len + tilt * x
+            return [cx + ox * size + x, cy + oy * size + y]
+          }
+          const t = (i + 0.5) / steps
+          g.lineWidth = thick * Math.sin(t * Math.PI) ** 0.9 + 0.3
+          const [x0, y0] = pt(i / steps)
+          const [x1, y1] = pt((i + 1) / steps)
+          g.beginPath()
+          g.moveTo(x0, y0)
+          g.lineTo(x1, y1)
+          g.stroke()
+        }
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.anisotropy = 8
+  return texture
+}
+
 const POINTS = 90 // samples along each ribbon
 const SPACING = 1.1 // metres travelled between samples
 const LIFE = 14 // seconds a sample lives

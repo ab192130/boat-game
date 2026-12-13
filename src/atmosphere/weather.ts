@@ -4,10 +4,10 @@ import { smooth } from '../simulation/math.ts'
 // weather drives is derived from it here, so sea, clouds, rain, lightning and
 // sound always agree with each other.
 export class Weather {
-  wind = 1
+  wind = 0
   // Cloud cover on its own: 0 clear sky, 1 full overcast. The wind only
   // sets how fast the clouds move.
-  clouds = 1
+  clouds = 0
   // Hour of the day (0-24) when set by hand; otherwise the night clock runs it.
   hour: number | null = null
 

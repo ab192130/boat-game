@@ -15,14 +15,25 @@ float remap(float v, float l0, float h0, float l1, float h1) {
 float cloudBase() { return mix(380., 900., uClear); }
 float cloudTop() { return mix(2400., 1900., uClear); }
 // Fraction of the sky left clear (the weather map is equalised).
-float clearSky() { return mix(.18, .74, uClear); }
+// Coverage threshold on the weather map. Curved so the Clouds setting reads
+// evenly: 0 is a truly empty sky, ~0.15 a few small fair-weather clouds,
+// ~0.5 about half cover, 1 a full overcast.
+float clearSky() { return mix(.18, 1.02, pow(uClear, 1.6)); }
 float heightProfile(float h) {
   // Cumulus: quick rise from a flat base, long rounded fall to the top.
   float cumulus = smoothstep(0., .12, h) * (1. - smoothstep(.3, 1., h));
   float stratus = smoothstep(0., .1, h) * (1. - smoothstep(.2, .55, h));
   return mix(stratus, cumulus, mix(.55, 1., uClear));
 }
-vec3 cloudWind() { return vec3(uTime * mix(40., 12., uFair), 0., uTime * mix(14., 4., uFair)); }
+// Clouds sit 1-2 km up, so real wind speeds barely move them on screen; a
+// stylised storm sky has them visibly racing. Calm days drift slowly.
+vec3 cloudWind() {
+  float storm = 1. - uFair;
+  float speed = mix(13., 170., storm * storm);
+  // Drift with the swell, which travels along (-.355, .935) (directional()
+  // in spectrum.ts). Sampling at p + offset moves the pattern by -offset.
+  return vec3(.355, 0., -.935) * uTime * speed;
+}
 float cloudDensity(vec3 p, bool detail) {
   float h = (p.y - cloudBase()) / (cloudTop() - cloudBase());
   if (h <= 0. || h >= 1.) return 0.;
@@ -131,6 +142,19 @@ vec3 toonSky(vec3 d, float h, float source, float core) {
   float disc = smoothstep(.99935, .99965, s);
   float sunCore = disc * 3. + pow(s, 260.) * .9;
   col += shine * mix(vec3(1.,.94,.78), vec3(1.,.55,.28), low) * sunCore * pow(1. - cl.a, 6.);
+  // The moon: a pale disc with soft grey seas on it and a cool halo, behind
+  // the clouds like the sun, shown from dusk to dawn in clear weather.
+  vec3 moonD = uMoonDir;
+  float mc = max(0., dot(d, moonD));
+  float moonUp = uToon * (1. - smoothstep(.15, .5, uDay)) * smoothstep(.2, .7, uClear) * smoothstep(-.03, .02, moonD.y);
+  vec3 mr = normalize(cross(moonD, vec3(0., 1., 0.)));
+  vec3 mu = cross(mr, moonD);
+  vec2 muv = vec2(dot(d, mr), dot(d, mu)) / .045;
+  float mDisc = (1. - smoothstep(.93, 1., length(muv))) * step(0., mc);
+  float maria = texture(uWeather, muv * .18 + .3).r;
+  vec3 moonCol = mix(vec3(.95,.96,.9), vec3(.68,.72,.76), smoothstep(.45, .75, maria));
+  col += moonUp * (moonCol * 1.25 * mDisc * pow(1. - cl.a, 4.)
+       + vec3(.45,.55,.75) * (pow(mc, 900.) * .35 + pow(mc, 60.) * .06) * (1. - .6 * cl.a));
   col = mix(col, vec3(.55,.6,.72), storm * uFlash * (.15 + source * .6) * (.3 + .7 * cl.a));
   col += vec3(.9,.95,1.) * core * uFlash * storm;
   return mix(hor, col, smoothstep(-.03, .05, d.y));

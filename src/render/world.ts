@@ -65,12 +65,17 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     // painted they look (0 photographic, 1 stylised), tone bands, fan.
     // Direction towards the sun; moves with the daylight.
     uSunDir: { value: new Vector3(0.4, 0.3, -0.85).normalize() },
+    uMoonDir: { value: new Vector3(-0.4, 0.3, 0.85).normalize() },
     // Toon foam (debug-tunable): how far foam lifts from the water colour
     // towards the sky colour, and how opaque each kind of foam is.
-    uFoamLift: { value: 0.85 },
-    uFoamCrest: { value: 0.6 },
-    uFoamWake: { value: 0.5 },
-    uFoamSurf: { value: 0.7 },
+    uFoamLift: { value: 1 },
+    uFoamCrest: { value: 1 },
+    uFoamWake: { value: 0.45 },
+    uFoamSurf: { value: 0.48 },
+    uLineSize: { value: 3 },
+    uLineCalm: { value: 0.8 },
+    uLineReach: { value: 2000 },
+    uLineClear: { value: 120 },
     uRayStrength: { value: 1 },
     uRayLength: { value: 0.9 },
     uRayStyle: { value: 0 },
@@ -79,6 +84,7 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     // Coastline per island: row i holds island i's shore-radius factor / 2 by angle.
     uShore: { value: new DataTexture(new Uint8Array(4 * 4).fill(128), 1, 4) as Texture },
     uShoreSdf: { value: new DataTexture(new Uint8Array(4).fill(255), 1, 1) as Texture },
+    uLines: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
     // 0 through the night, rising to 1 at dawn.
     uDawn: { value: 0 },
     // Art direction switch: 0 realistic, 1 painterly toon (being migrated).

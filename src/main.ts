@@ -20,7 +20,7 @@ import { loadIslandProps } from './world/props.ts'
 import { makeWreck } from './world/wreck.ts'
 import { debugPanel } from './debug.ts'
 import { Weather } from './atmosphere/weather.ts'
-import { WakeTrail } from './world/wakeTrail.ts'
+import { WakeTrail, waveLinesTexture } from './world/wakeTrail.ts'
 import { Ripples } from './world/ripples.ts'
 import { smooth } from './simulation/math.ts'
 
@@ -32,9 +32,19 @@ function sunDirection(hour: number, out: Vector3) {
   const azimuth = (90 - 180 * p) * (Math.PI / 180)
   return out.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation))
 }
+// The moon: up from dusk to dawn on a low arc (peak ~16 deg) so it sits in
+// the chase camera's view; rises in the east after sunset, sets in the west.
+function moonDirection(hour: number, out: Vector3) {
+  const p = (((hour - 18 + 24) % 24) / 12)
+  const elevation = (18 * Math.sin(p * Math.PI) - 2) * (Math.PI / 180)
+  const azimuth = (70 - 140 * p) * (Math.PI / 180)
+  return out.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation))
+}
 // The night mission runs 19:00 to 05:00 on that clock.
 const nightHour = (t: number) => (19 + 10 * t) % 24
 const MOON = new Vector3(-0.18, 0.21, -1).normalize()
+const moonVec = new Vector3()
+const moonVec2 = new Vector3()
 
 declare function loadingProgress(percent: number): void
 const loading = document.getElementById('loading')!
@@ -144,6 +154,7 @@ async function launch() {
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
   world.uShore.value = shoreTexture(archipelago.isles)
   world.uShoreSdf.value = shoreDistanceTexture(archipelago.isles)
+  world.uLines.value = waveLinesTexture()
   const islands = makeIslands(archipelago, world)
   // Palms and rocks load in the background; the game never waits on them.
   let props: Parameters<typeof islands.bake>[2] | null = null
@@ -227,6 +238,8 @@ async function launch() {
     // sky; the wind alone sets the sea and the clouds' speed.
     const hour = weather.hour ?? nightHour(night.time)
     sunDirection(hour, world.uSunDir.value)
+    // The moon runs the same arc twelve hours behind the sun.
+    moonDirection(hour, world.uMoonDir.value)
     const sunUp = smooth(-0.1, 0.2, world.uSunDir.value.y)
     world.uFair.value = weather.fair
     world.uClear.value = 1 - weather.clouds
@@ -234,7 +247,12 @@ async function launch() {
     // Grey before sunrise and after sunset.
     world.uDawn.value = smooth(-0.35, -0.02, world.uSunDir.value.y)
     // One light: the moon at night, the sun by toon day.
-    world.uLight.value.lerpVectors(MOON, world.uSunDir.value, world.uToon.value * sunUp).normalize()
+    // In the toon style the night light comes from the moon where it is in
+    // the sky (kept a little high so the water still catches it).
+    const moon = world.uMoonDir.value
+    const moonLight = moonVec.set(moon.x, Math.max(moon.y, 0.21), moon.z).normalize()
+    const nightLight = moonVec2.copy(MOON).lerp(moonLight, world.uToon.value * smooth(-0.05, 0.1, moon.y)).normalize()
+    world.uLight.value.lerpVectors(nightLight, world.uSunDir.value, world.uToon.value * sunUp).normalize()
     // Island shadows follow the sun: re-render the maps when it has moved.
     if (props && world.uSunDir.value.angleTo(bakedSun) > 0.004 && ms - bakedAt > 150) {
       islands.bake(renderer, scene, props)
