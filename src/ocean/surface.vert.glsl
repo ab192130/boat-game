@@ -7,6 +7,30 @@ varying vec2 vSmall;
 varying float vChop, vLight;
 uniform vec4 uWave, uRidge;
 varying vec4 vRogue;
+varying float vCalm;
+uniform vec4 uIsles[4];
+uniform vec2 uLee;
+
+// Calm water downwind of each island. Must match `shelter()` in
+// src/world/archipelago.ts, which the hull uses.
+float shelter(vec2 p) {
+  float s = 0.;
+  for (int i = 0; i < 4; i++) {
+    vec4 isle = uIsles[i];
+    if (isle.z <= 0.) continue;
+    vec2 r = p - isle.xy;
+    float along = dot(r, uLee);
+    float across = abs(r.x*uLee.y - r.y*uLee.x);
+    float len = isle.z*7.;
+    float width = isle.z*(1. + along/len*.6);
+    float lee = smoothstep(-isle.z*.3, isle.z*.4, along)
+      * (1. - smoothstep(len*.6, len, along))
+      * (1. - smoothstep(width*.75, width*1.1, across));
+    float near = 1. - smoothstep(isle.z*1.1, isle.z*1.6, length(r));
+    s = max(s, max(lee, near));
+  }
+  return 1. - .85*s;
+}
 
 // Same asymmetric crest and drawdown as RogueWave.height. Differentiate
 // along both axes, including the lateral curvature of the breaking lip.
@@ -64,9 +88,11 @@ void main() {
   vec2 right = normalize(vec2(viewMatrix[0][0],viewMatrix[2][0]));
   vec2 p = cameraPosition.xz + mat2(right, vec2(-right.y,right.x)) * position.xz;
   float dist = length(position.xz);
-  vec3 large = swell(p / SPAN0);
+  float calm = shelter(p);
+  vCalm = calm;
+  vec3 large = swell(p / SPAN0) * calm;
   vec2 q = p + large.xz;
-  vec3 chop = displace(uCh, q / SPAN1, 1) * (1.-smoothstep(68.,270.,dist));
+  vec3 chop = displace(uCh, q / SPAN1, 1) * (1.-smoothstep(68.,270.,dist)) * (.3 + .7*calm);
   vec2 fine = q + chop.xz;
   vec3 rip = displace(uRi, fine / SPAN2, 2) * (1.-smoothstep(5.,33.,dist));
   vec3 world = vec3(p.x,0.,p.y) + large + chop + rip;
@@ -78,7 +104,8 @@ void main() {
   float height = bow * .39 * speed + .225*wake.g + (.062 + rip.y*2.6+chop.y*.38)*wake.b;
   // Part the water at the running hull and let severe breakers wash over it.
   float recess = (1.-smoothstep(-.4,.19,ridge)) * (1.-smoothstep(6.,6.65,abs(local.y)));
-  world.y += height - recess*.1 + rogue(world.xz);
+  world.y += height - recess*.1 + rogue(world.xz) * calm;
+  vRogue.xyz *= calm;
   // Test the path towards the break in the clouds. A low grazing light
   // leaves neighbouring troughs in the shadow of the taller swells.
   vec2 ray = normalize(uLight.xz);

@@ -7,6 +7,7 @@ varying vec2 vSmall;
 varying float vChop, vLight;
 uniform vec4 uWave, uRidge;
 varying vec4 vRogue;
+varying float vCalm;
 uniform sampler2D uWhale, uJellies, uRuins;
 uniform vec4 uEncounter;
 
@@ -46,8 +47,8 @@ void main() {
   vec4 w0 = textureLod(uN0,vWater.xy/SPAN0 + .5/128.,mip-log2(SPAN0));
   vec4 w1 = textureLod(uN1,vWater.zw/SPAN1 + .5/128.,mip-log2(SPAN1));
   vec4 w2 = textureLod(uN2,vSmall/SPAN2 + .5/128.,mip-log2(SPAN2));
-  vec2 n0 = (w0.rg-.5)/.31;
-  vec2 n1 = (w1.rg-.5)/.31;
+  vec2 n0 = (w0.rg-.5)/.31 * vCalm;
+  vec2 n1 = (w1.rg-.5)/.31 * (.3 + .7*vCalm);
   vec2 n2 = (w2.rg-.5)/.31;
   // Wind and rain run across the steep face as well as over the horizontal
   // water. Give the fine ripples a vertical coordinate to break up streaks.
@@ -112,6 +113,8 @@ void main() {
                      cap*(.36+.42*detail+.3*spume) + .072*sat(spume*2.-.35)*network + froth*.76);
   float stream = texture2D(uFoam,vec2(foamUV.x*.124,foamUV.y*.064)+n0*.072).r;
   float wash = sat(churn * (.19 + 1.24*stream + .48*network) + wake.b * (.24 + detail*.91));
+  // Sheltered water behind an island keeps only a trace of the open-sea foam.
+  foam *= .12 + .88*vCalm;
   foam = max(foam,wash);
   float wall = smoothstep(5.,58.,vRogue.z) * (1.-smoothstep(8.,93.,vRogue.w));
   if (wall > .0001) {

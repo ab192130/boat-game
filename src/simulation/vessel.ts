@@ -87,7 +87,7 @@ export class Vessel {
     const p = this.position
     // Integrate the short-period heave in a frame riding the long wave. Its
     // vertical motion alone can exceed the local slamming speed limit.
-    const carrier = sea.rogue?.height(p.x, p.z) ?? 0
+    const carrier = sea.rogueHeight?.(p.x, p.z) ?? sea.rogue?.height(p.x, p.z) ?? 0
     const change = carrier - this.carrier
     this.carrier = carrier
     p.y += change

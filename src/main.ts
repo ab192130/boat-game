@@ -13,6 +13,8 @@ import { Chase } from './simulation/camera.ts'
 import { Controls, initialEncounters } from './simulation/controls.ts'
 import { Encounters } from './simulation/encounters.ts'
 import { Vessel } from './simulation/vessel.ts'
+import { homeWaters } from './world/archipelago.ts'
+import { makeIslands } from './world/island.ts'
 
 declare function loadingProgress(percent: number): void
 const loading = document.getElementById('loading')!
@@ -63,11 +65,20 @@ async function launch() {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]
   const storm = new Lightning(world, flashes, seed ^ 0x243f6a88)
   const events = new Encounters(ocean.sea.rogue, seed, initialEncounters(options))
+  // The storm comes from one side of the archipelago, so the lee of every
+  // island stays on the same side. Rogue fronts travel towards -normal.
+  const archipelago = homeWaters()
+  ocean.sea.shelter = (x, z) => archipelago.calm(x, z)
+  ocean.sea.rogue.nx = -archipelago.leeX
+  ocean.sea.rogue.nz = -archipelago.leeZ
+  world.uLee.value.set(archipelago.leeX, archipelago.leeZ)
+  archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
+  const islands = makeIslands(archipelago, world)
   const camera = new Chase()
   const post = new Lens(renderer, world, hdr)
   const controls = new Controls(canvas, camera, sound, storm, events.enabled)
   const scene = new Scene()
-  scene.add(makeSky(world), ocean.mesh, boat.group, spray.group, storm.mesh, rain(world, compact))
+  scene.add(makeSky(world), ocean.mesh, islands.group, boat.group, spray.group, storm.mesh, rain(world, compact))
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -109,11 +120,13 @@ async function launch() {
         if (first || dt > 0) {
           ocean.sea.update(time, dt)
           vessel.step(dt, ocean.sea, controls.sample())
+          archipelago.collide(vessel)
         } else {
           // Rebase a paused hull without advancing the clock or helm.
           vessel.followWave(ocean.sea)
         }
         boat.update(vessel, time, renderer)
+        islands.update(time)
         placeLights(world, vessel)
         ocean.upload(renderer, vessel, time)
         world.uStorm.value = ocean.sea.surge

@@ -290,7 +290,20 @@ export class Sea {
     this.ripple.update(t, dt, 0.94 + this.surge * 0.12)
   }
 
+  // Share of the open-sea waves present at a point: 1 on open water, lower in
+  // the lee of an island. Must match `shelter()` in surface.vert.glsl.
+  shelter: (x: number, z: number) => number = () => 1
+
   height(x: number, z: number) {
-    return this.swell.smoothHeight(x, z) + this.chop.height(x, z, 1) + this.rogue.height(x, z)
+    const calm = this.shelter(x, z)
+    return (
+      calm * (this.swell.smoothHeight(x, z) + this.rogue.height(x, z)) +
+      (0.3 + 0.7 * calm) * this.chop.height(x, z, 1)
+    )
+  }
+
+  // The long rogue profile alone, as the hull's carrier wave.
+  rogueHeight(x: number, z: number) {
+    return this.shelter(x, z) * this.rogue.height(x, z)
   }
 }
