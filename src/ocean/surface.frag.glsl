@@ -1,4 +1,5 @@
 uniform sampler2D uN0, uN1, uN2, uFoam, uWash;
+uniform vec4 uIsles[4];
 uniform vec2 uOrigin;
 uniform float uInvSize;
 varying vec3 vWorld;
@@ -78,6 +79,9 @@ void main() {
   slope = mix(slope,n0+n1+face*3.49,.802*grazing);
   slope += churn*(n1*.4 + n2*.75 + tiny*1.32);
   slope += vRogue.xy;
+  // Painted sea: drop the fine ripple detail that reads as photographic
+  // noise; keep the swell shapes so the water reads as broad soft forms.
+  if (uToon > .5) slope = mix(slope, n0 + n1*.55 + vRogue.xy, .8*uDay);
   vec3 normal = normalize(vec3(slope.x,1.,slope.y));
   normal = normalize(normal+eye*(.27*grazing*max(0.,.174-dot(normal,eye))));
   float noV = sat(dot(normal,eye));
@@ -93,6 +97,40 @@ void main() {
   scatter *= (.42+.69*shadow) * (1.+uFlash*(.72+2.15*curl));
   float fresnel = .023 + .92*fifth(1.-noV);
   vec3 mirror = reflectedSky(refl);
+  if (uToon > .5) {
+    // Painterly sea: a hand-picked deep-to-teal ramp lifted on crests and
+    // where light shines through thin water, reflecting the toon sky.
+    vec3 deepC = mix(mix(vec3(.002,.009,.018), vec3(.03,.05,.08), uDawn), vec3(.0,.07,.19), uDay);
+    vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), vec3(.0,.3,.42), uDay);
+    float lift = sat(top * .65 + curl * .55 + back * .6);
+    scatter = mix(deepC, tealC, smoothstep(.35, .9, lift)) * (1. + uFlash * 1.5);
+    // Light glowing through thin crests: the signature stylised-sea band.
+    scatter += uDay * vec3(.03,.4,.4) * smoothstep(.45, .95, top) * (.4 + .6*back);
+    vec3 skyUp = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.16,.4,.72), uDay);
+    // Painted water reflects a muted sky, not a mirror: keeps the body colour.
+    mirror = mix(toonHorizon(refl), skyUp, smoothstep(0., .5, refl.y)) * mix(1., .4, uDay);
+    // Near-to-far: looking down into the water near the boat it glows a
+    // light clear turquoise; towards the horizon it deepens to blue.
+    float nearV = 1. - smoothstep(15., 260., dist);
+    float farV = smoothstep(250., 2200., dist);
+    scatter = mix(scatter, scatter * vec3(1.15,1.25,1.1) + uDay * vec3(.03,.12,.1), nearV * uDay);
+    scatter = mix(scatter, mix(scatter, vec3(.0,.07,.2), .75), farV * uDay);
+    // Shallows: distance to the nearest island's shore.
+    float shore = 1e5;
+    for (int i = 0; i < 4; i++) {
+      vec4 isle = uIsles[i];
+      if (isle.z <= 0.) continue;
+      shore = min(shore, length(vWorld.xz - isle.xy) - isle.z * .92);
+    }
+    float shelf = 1. - smoothstep(10., 80., shore);
+    float lagoon = 1. - smoothstep(0., 35., shore);
+    // Light rippling over the sand: two crossing sine nets.
+    vec2 cp = vWorld.xz * .35 + vec2(uTime * .6, uTime * .4);
+    float caustic = pow(sat(sin(cp.x + sin(cp.y * 1.3)) * sin(cp.y + sin(cp.x * 1.1 + uTime))), 3.);
+    vec3 shallowC = mix(vec3(.05,.55,.55), vec3(.35,.88,.75), lagoon) + caustic * lagoon * vec3(.2,.25,.2);
+    scatter = mix(scatter, shallowC, shelf * uDay);
+    mirror *= 1. - .5 * shelf * uDay;
+  }
   vec3 water = mix(scatter,mirror,fresnel) + whiteFlash*(sun+strike)*(.09+fresnel);
   water *= (.49 + .58*shadow)*(.55+.45*vLight)*(1.-.78*shipShadow);
 
@@ -115,7 +153,20 @@ void main() {
   float wash = sat(churn * (.19 + 1.24*stream + .48*network) + wake.b * (.24 + detail*.91));
   // Sheltered water behind an island keeps only a trace of the open-sea foam.
   foam *= .12 + .88*vCalm;
+  // Fair weather: only crisp crest caps and wake, no grey lace everywhere.
+  if (uToon > .5) foam = mix(foam, smoothstep(.45, .7, foam), uDay);
   foam = max(foam,wash);
+  if (uToon > .5) {
+    // A soft white surf line where the water meets the sand.
+    float coast = 1e5;
+    for (int i = 0; i < 4; i++) {
+      vec4 isle = uIsles[i];
+      if (isle.z <= 0.) continue;
+      coast = min(coast, length(vWorld.xz - isle.xy) - isle.z * .92);
+    }
+    float surfLine = exp(-sq((coast - 4. - 2.5 * sin(uTime * .8 + vWorld.x * .05)) * .25));
+    foam = max(foam, surfLine * .8 * uDay);
+  }
   float wall = smoothstep(5.,58.,vRogue.z) * (1.-smoothstep(8.,93.,vRogue.w));
   if (wall > .0001) {
     vec2 sideAxis = vec2(-uWave.w,uWave.z);

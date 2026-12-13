@@ -81,6 +81,8 @@ export class Encounters {
   private readonly wave: RogueWave
   private active: boolean
   rumble = 0
+  // 0 = storm, 1 = fair day: no rogue wave (nor its roar) in calm weather.
+  fair = 0
 
   constructor(wave: RogueWave, seed: number, enabled = true) {
     const rand = randomStream(seed)
@@ -105,7 +107,8 @@ export class Encounters {
 
   update(time: number, observer: Vector3) {
     if (!this.enabled) return
-    this.rumble = this.wave.update(time, observer.x, observer.z)
+    this.rumble = this.wave.update(time, observer.x, observer.z) * (1 - this.fair)
+    this.wave.amplitude *= 1 - this.fair
     this.whale.sample(time, observer)
     this.jellyfish.sample(time, observer)
     this.abyss.sample(time, observer)

@@ -43,10 +43,15 @@ void main() {
   float moon = sat(dot(n, uLight)) * .22 + .05;
   float bolt = sat(dot(n, normalize(uBolt))) * .9 + .25;
   vec3 color = rock * (moon + whiteFlash * uFlash * bolt * 3.2);
+  // Daylight: pale sand at the waterline, green slopes, warm grey rock.
+  vec3 dayRock = mix(vec3(.2,.18,.16), vec3(.13,.12,.115), smoothstep(.3, .9, fract(vPos.y * .07 + vPos.x * .013)));
+  dayRock = mix(dayRock, vec3(.05,.16,.06), smoothstep(.55, .8, n.y) * smoothstep(3., 7., vPos.y));
+  dayRock = mix(dayRock, vec3(.55,.48,.36), 1. - smoothstep(1.2, 3.5, vPos.y));
+  color = mix(color, dayLight(dayRock, n, 1.), dayK());
   color += rock * searchColor * searchlight(vPos) * 6.;
   // A thin rim of surf at the waterline.
   float surf = (1. - smoothstep(0., 1.6, abs(vPos.y - .4))) * (.5 + .5 * sin(vPos.x * .3 + vPos.z * .27 + uTime * 1.3));
-  color += vec3(.06, .08, .09) * surf * (.4 + uFlash * 2.);
+  color += mix(vec3(.06, .08, .09), vec3(.9), dayK()) * surf * (.4 + uFlash * 2.);
   gl_FragColor = vec4(air(color, -eye, dist), 1.);
 }`
 
@@ -62,7 +67,8 @@ void main() {
   float band = step(.5, fract((vPos.y - uBase) / 7.));
   vec3 paint = mix(vec3(.55, .55, .52), vec3(.42, .06, .04), band);
   float light = sat(dot(n, uLight)) * .1 + .04 + whiteFlash.x * uFlash * 1.6;
-  gl_FragColor = vec4(air(paint * light, -eye, dist), 1.);
+  vec3 lit = mix(paint * light, dayLight(paint * 1.3, n, 1.), dayK());
+  gl_FragColor = vec4(air(lit, -eye, dist), 1.);
 }`
 
 const beamVertex = `

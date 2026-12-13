@@ -76,6 +76,8 @@ export class Lens {
     this.shadow = Math.max(flash, this.shadow * Math.exp(-dt * 2.32))
     this.iris.value = 1 / (1 + 0.265 * this.shadow)
     this.wet.value = Math.max(world.uAxis.value.w, this.wet.value * Math.exp(-dt * 0.65))
+    // No drops on the lens in clear toon daylight.
+    if (world.uToon.value > 0.5 && world.uDay.value > 0.5) this.wet.value = 0
     renderer.setRenderTarget(this.frame)
     renderer.render(scene, camera)
     const uniforms = this.bloom.material.uniforms

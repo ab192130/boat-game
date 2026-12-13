@@ -1,4 +1,124 @@
 varying vec3 vRay;
+// ---- Volumetric clouds (Nubis-style) -----------------------------------
+// After Schneider, "Real-time volumetric cloudscapes" (Guerrilla). Shape
+// from a tileable Perlin-Worley 3D texture, coverage remapped by a height
+// profile so tops round off and narrow, edges eroded by Worley detail.
+// Lit with Beer-powder, a two-lobe Henyey-Greenstein phase and a cheap
+// multiple-scattering approximation, then graded into the palette.
+uniform highp sampler3D uCloudShape;
+uniform highp sampler3D uCloudDetail;
+uniform sampler2D uWeather;
+float remap(float v, float l0, float h0, float l1, float h1) {
+  return l1 + (v - l0) / (h0 - l0) * (h1 - l1);
+}
+// Storm cloud sits low and deep; fair-weather cumulus higher and apart.
+float cloudBase() { return mix(380., 900., uDay); }
+float cloudTop() { return mix(2400., 1900., uDay); }
+// Fraction of the sky left clear (the weather map is equalised).
+float clearSky() { return mix(.18, .74, uDay); }
+float heightProfile(float h) {
+  // Cumulus: quick rise from a flat base, long rounded fall to the top.
+  float cumulus = smoothstep(0., .12, h) * (1. - smoothstep(.3, 1., h));
+  float stratus = smoothstep(0., .1, h) * (1. - smoothstep(.2, .55, h));
+  return mix(stratus, cumulus, mix(.55, 1., uDay));
+}
+vec3 cloudWind() { return vec3(uTime * mix(40., 12., uDay), 0., uTime * mix(14., 4., uDay)); }
+float cloudDensity(vec3 p, bool detail) {
+  float h = (p.y - cloudBase()) / (cloudTop() - cloudBase());
+  if (h <= 0. || h >= 1.) return 0.;
+  vec3 q = p + cloudWind();
+  // Weather map: where clouds may form at all.
+  float weather = texture(uWeather, q.xz * mix(.00024, .00011, uDay)).r;
+  float coverage = smoothstep(clearSky(), clearSky() + .22, weather);
+  if (coverage <= 0.) return 0.;
+  // Denser weather grows taller towers, so tops never share one flat cut.
+  // Per-cloud variety: a second, offset weather sample decides each cloud's
+  // type (flat puff vs towering cumulus) and its billow scale.
+  float kind = texture(uWeather, q.xz * mix(.00024, .00011, uDay) * .37 + .5).r;
+  // Each cloud takes one of four preset thicknesses: thin wisp, flat puff,
+  // medium cumulus, tall tower (rare).
+  float tier = floor(kind * 3.999);
+  float preset = tier < 1. ? .2 : tier < 2. ? .35 : tier < 3. ? .55 : .85;
+  float tall = mix(.3, 1., smoothstep(clearSky(), 1., weather)) * mix(mix(.45, 1.1, kind), preset, uDay);
+  float hn = h / tall;
+  if (hn >= 1.) return 0.;
+  vec4 n = texture(uCloudShape, q * mix(.0008, .0004, kind));
+  float fbm = n.g * .625 + n.b * .25 + n.a * .125;
+  float base = remap(n.r, fbm - 1., 1., 0., 1.);
+  base *= heightProfile(hn);
+  float c = sat(remap(base, 1. - coverage * .85, 1., 0., 1.)) * coverage;
+  if (detail && c > 0.) {
+    float hf = texture(uCloudDetail, q * .0016 + vec3(0., uTime * .004, 0.)).r;
+    // Wispy at the base, billowy towards the top.
+    hf = mix(hf, 1. - hf, sat(hn * 6.));
+    c = sat(remap(c, hf * .45, 1., 0., 1.));
+  }
+  return c;
+}
+float hg(float c, float g) { return (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5) * .0795775; }
+vec4 volumetricClouds(vec3 d, vec3 sun) {
+  if (d.y < .012) return vec4(0.);
+  vec3 origin = vec3(cameraPosition.x, 0., cameraPosition.z);
+  // Resolve the first cloud a ray meets: cap the march inside the layer.
+  float t0 = cloudBase() / d.y, t1 = min(cloudTop() / d.y, t0 + mix(3200., 2800., uDay));
+  if (t0 > 20000.) return vec4(0.);
+  const int STEPS = 64;
+  float dt = (t1 - t0) / float(STEPS);
+  float t = t0 + dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  float cosA = dot(d, sun);
+  float phase = mix(hg(cosA, .6), hg(cosA, -.25), .45);
+  vec3 sunCol = mix(mix(vec3(.16,.2,.28), vec3(1.,.6,.42), uDawn), vec3(1.,.95,.86), uDay) * mix(2.5, 6., uDay);
+  vec3 ambTop = mix(mix(vec3(.035,.05,.08), vec3(.2,.19,.26), uDawn), vec3(.42,.6,.95), uDay);
+  vec3 ambLow = mix(mix(vec3(.008,.012,.02), vec3(.07,.065,.09), uDawn), vec3(.2,.3,.56), uDay);
+  float trans = 1.;
+  vec3 light = vec3(0.);
+  float misses = 0.;
+  for (int i = 0; i < STEPS; i++) {
+    vec3 p = origin + d * t;
+    float den = cloudDensity(p, true);
+    if (den > .002) {
+      float od = 0.;
+      for (int j = 1; j <= 5; j++) od += cloudDensity(p + sun * float(j * j) * 40., j < 3);
+      od *= 40.;
+      // Multiple scattering: a few octaves of weaker extinction and phase.
+      vec3 s = vec3(0.);
+      float a = 1., b = 1., c = 1.;
+      for (int k = 0; k < 3; k++) {
+        s += a * exp(-od * .02 * b) * mix(phase, .08, 1. - c);
+        a *= .5; b *= .4; c *= .5;
+      }
+      float powder = 1. - exp(-den * 2. * dt * .02);
+      float h = (p.y - cloudBase()) / (cloudTop() - cloudBase());
+      // Flat dark bases, bright tops.
+      vec3 amb = mix(ambLow * .7, ambTop, smoothstep(0., .7, h));
+      vec3 c3 = sunCol * s * mix(.5, 1., powder) + amb;
+      float ext = 1. - exp(-den * dt * mix(.08, .16, uDay));
+      light += trans * ext * c3;
+      trans *= 1. - ext;
+      if (trans < .02) break;
+    }
+    t += dt;
+  }
+  float fade = exp(-t0 * .00007);
+  return vec4(light * fade, (1. - trans) * fade);
+}
+vec3 toonSky(vec3 d, float h, float source, float core) {
+  float storm = 1. - uDay;
+  vec3 hor = toonHorizon(d);
+  vec3 top = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.01,.12,.5), uDay);
+  // Long, clearly visible gradient from horizon glow to deep zenith blue.
+  // By day the blue deepens quickly above a thin bright horizon band.
+  vec3 sky = mix(hor, top, pow(smoothstep(mix(-.02, -.01, uDay), mix(.75, .32, uDay), h), mix(.8, .5, uDay)));
+  sky += uDay * vec3(.1,.1,.07) * exp(-max(h, 0.) * 110.);
+  vec3 sun = normalize(mix(uLight, vec3(.35, .6, -.72), uDay));
+  float s = max(0., dot(d, sun));
+  sky += uDay * (vec3(1.,.9,.7) * pow(s, 900.) * 2. + vec3(1.,.85,.6) * pow(s, 40.) * .12);
+  vec4 cl = volumetricClouds(d, sun);
+  vec3 col = sky * (1. - cl.a) + cl.rgb;
+  col = mix(col, vec3(.55,.6,.72), storm * uFlash * (.15 + source * .6) * (.3 + .7 * cl.a));
+  col += vec3(.9,.95,1.) * core * uFlash * storm;
+  return mix(hor, col, smoothstep(-.03, .05, d.y));
+}
 void main() {
   vec3 d = normalize(vRay);
   float h = max(0.,d.y);
@@ -41,8 +161,11 @@ void main() {
   float source = glint(d,uBolt,34.);
   float core = glint(d,uBolt,992.);
   color += whiteFlash * uFlash * ((.024+source*.43) * (.108+1.06*y) + .71*core);
+  // A thin band of light low in the east grows from early in the night.
+  color += vec3(.07,.05,.035) * sqrt(uDawn) * sat(d.x) * exp(-h * 7.);
   // Grey first light behind the storm, warmest low in the east.
   color = mix(color, color * 2.2 + vec3(.11,.105,.11) * (1.-.6*h) + vec3(.06,.03,.01) * sat(d.x) * (1.-h), uDawn);
   color = mix(mist(d), color, smoothstep(-.042,.111+.036*away,d.y+.019*(downpour-.5)));
+  if (uToon > .5) color = toonSky(d, h, source, core);
   gl_FragColor = vec4(color+beamMist(d,1600.),1.);
 }

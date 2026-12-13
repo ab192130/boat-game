@@ -149,7 +149,7 @@ export class Ocean {
   upload(renderer: WebGLRenderer, boat: Vessel, t: number) {
     const r = this.sea.rogue
     this.world.uWave.value.set(r.x, r.z, r.nx, r.nz)
-    this.world.uRidge.value.set(r.distance, r.amplitude, r.phase, 0)
+    this.world.uRidge.value.set(r.distance, r.amplitude * (1 - this.sea.fair), r.phase, 0)
     this.wash.update(t, boat, this.world)
     for (const band of this.bands) band.upload(renderer)
   }

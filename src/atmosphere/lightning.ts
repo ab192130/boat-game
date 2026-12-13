@@ -144,8 +144,17 @@ export class Lightning {
     this.mesh.frustumCulled = false
   }
 
+  // Debug: strike on the next update.
+  strikeNow() {
+    this.next = 0
+  }
+
+  // 0 = storm, 1 = fair day: no strikes under a clear sky.
+  fair = 0
   update(elapsed: number, eye: Vector3, focus: Vector3, encounters = true) {
     let thunder = 0
+    // Hold the next strike back while the weather is fair.
+    if (this.fair > 0.5 && elapsed >= this.next) this.next = elapsed + 4
     if (!this.enabled) this.deepStrike = false
     if (!this.enabled || !encounters) this.illuminate = false
     if (elapsed >= this.next && this.enabled) {

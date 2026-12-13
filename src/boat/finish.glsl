@@ -103,6 +103,7 @@ void main() {
     vec3 src = normalize(uSearch-vWorld);
     color += searchColor * (2.21*searchlight(vWorld)) * coat(n,view,src,diff,f0,rough);
   }
+  color = mix(color, dayLight(diff * 1.6, n, ambient) + env*mix(f0,vec3(.91),edge)*.5, dayK());
   color *= ao;
   float wash = exp(-sq((vLocal.y-.68)*1.27));
   color += env*(.013+.04*weathering)*wash;
@@ -143,11 +144,12 @@ void main() {
     float grime = texture2D(uSteel,uv*1.075).r;
     float glass = sat((.28+line*.53+.61*hot)*(.6+.4*blinds)*(.38+patina*.94) + (drops-.645)*4.71);
     color *= .58;
-    color += vec3(1.,.383,.067)*pow(-lit,1.6)*glass*1.54*(1.-edge)*inside*(.51+grime*.72);
-    color += vec3(1.,.63,.26)*rivulet*.236*hot;
+    float lampsOn = 1. - dayK();
+    color += vec3(1.,.383,.067)*pow(-lit,1.6)*glass*1.54*(1.-edge)*inside*(.51+grime*.72)*lampsOn;
+    color += vec3(1.,.63,.26)*rivulet*.236*hot*lampsOn;
     color += (vec3(.23,.31,.391)+uFlash)*rivulet*.26;
     color += env*(.213+edge*.69);
   }
-  color += max(0.,lit)*vTint;
+  color += max(0.,lit)*vTint*(1. - .85*dayK());
   gl_FragColor = vec4(air(color,-view,length(cameraPosition-vWorld)),1.);
 }

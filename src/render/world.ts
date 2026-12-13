@@ -62,6 +62,10 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     uLee: { value: new Vector2(1, 0) },
     // 0 through the night, rising to 1 at dawn.
     uDawn: { value: 0 },
+    // Art direction switch: 0 realistic, 1 painterly toon (being migrated).
+    uToon: { value: 0 },
+    // Lookdev: 0 storm night, 1 clear day. Drives the toon palette only.
+    uDay: { value: 0 },
   }
 }
 export type World = ReturnType<typeof worldUniforms>

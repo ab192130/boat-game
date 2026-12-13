@@ -1,5 +1,5 @@
 uniform sampler2D frame, tight, broad, halo;
-uniform float uTime, uIris, uWet, uFlash;
+uniform float uTime, uIris, uWet, uFlash, uToon, uDay;
 uniform vec2 uSize;
 float hash(vec2 p) {
   vec3 p3=fract(p.xyx*.1031);
@@ -81,9 +81,17 @@ void main() {
     col = mix(col,soft(frame,uv,3.3),min(.86,wet.z*1.6));
     col = col*(1.-.14*wet.z)+vec3(.078,.105,.133)*wet.w*(1.+2.1*uFlash);
   }
-  col += soft(tight,uv,3.7)*.113 + soft(broad,uv,12.)*.201 + soft(halo,uv,28.)*.27;
-  col *= uIris*(1.-.186*dot(v,v));
+  // Toon daylight: the wide glow washes the sky grey, so keep only a trace.
+  float clear = uToon * uDay;
+  col += soft(tight,uv,3.7)*.113 + (soft(broad,uv,12.)*.201 + soft(halo,uv,28.)*.27) * (1. - .85*clear);
+  col *= uIris*(1.-.186*mix(1., .35, clear)*dot(v,v));
   vec3 c = grade(col);
+  // Anime grade: deeper saturation and a gentle S-curve so the zenith reads
+  // as deep blue against bright cloud.
+  float luma = dot(c, vec3(.2126,.7152,.0722));
+  vec3 vivid = mix(vec3(luma), c, 1.35);
+  vivid = mix(vivid, vivid*vivid*(3.-2.*vivid), .25);
+  c = mix(c, clamp(vivid, 0., 1.), clear);
   c += (hash(gl_FragCoord.xy+fract(uTime)*173.)-.5) * .018;
   gl_FragColor=vec4(c,1.);
 }

@@ -21,6 +21,10 @@ class Mixer {
   private readonly wash: Noise
   private readonly hiss: Noise
   private readonly undertow: Noise
+  // Fair-weather bed: water lapping at the hull and a soft high breeze.
+  private readonly lap: Noise
+  private readonly breeze: Noise
+  private nextBird = 4
   private readonly distant: GainNode
   private readonly calls: OscillatorNode[] = []
   private readonly below: StereoPannerNode
@@ -72,6 +76,8 @@ class Mixer {
     this.wash = this.noise(this.rumble, 114, 'lowpass', 0.7, this.stern)
     this.hiss = this.noise(this.dry, 1170, 'bandpass', 0.82, this.bow)
     this.undertow = this.noise(this.rumble, 77, 'lowpass', 1.14)
+    this.lap = this.noise(this.rumble, 420, 'bandpass', 0.9, this.stern)
+    this.breeze = this.noise(this.dry, 2600, 'bandpass', 0.35)
     this.distant = ctx.createGain()
     this.distant.gain.value = 0
     this.distant.connect(this.below)
@@ -96,7 +102,7 @@ class Mixer {
   }
 
   start() {
-    for (const bed of [this.rain, this.gust, this.wash, this.hiss, this.undertow])
+    for (const bed of [this.rain, this.gust, this.wash, this.hiss, this.undertow, this.lap, this.breeze])
       bed.source.start(0, this.rand() * 5)
     for (const osc of this.harmonics) osc.start()
     for (const osc of this.calls) osc.start()
@@ -163,8 +169,10 @@ class Mixer {
     strike: Vector3,
     event: Encounters,
     pressure: number,
+    fair = 0,
   ) {
     const now = this.context.currentTime
+    const foul = 1 - fair
     // Project the bow, engine and the last flash onto the listener's right
     // vector. Only the sources attached to the hull fall off with zoom.
     const ear = camera.position
@@ -211,16 +219,26 @@ class Mixer {
       0.09 * Math.sin(t * 1.91) +
       0.09 * wave +
       0.54 * rumble
-    this.rain.gain.gain.setTargetAtTime(0.059 + 0.075 * wind, now, 0.26)
-    this.gust.gain.gain.setTargetAtTime(0.18 + 0.25 * wind, now, 0.44)
+    this.rain.gain.gain.setTargetAtTime((0.059 + 0.075 * wind) * foul, now, 0.26)
+    this.gust.gain.gain.setTargetAtTime((0.18 + 0.25 * wind) * (0.08 + 0.92 * foul), now, 0.44)
+    // Calm day: slow lapping in swell rhythm and a faint breeze.
+    const swell = 0.5 + 0.5 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1)
+    this.lap.gain.gain.setTargetAtTime(fair * (0.05 + 0.11 * swell * swell), now, 0.35)
+    this.lap.filter.frequency.setTargetAtTime(300 + 260 * swell, now, 0.4)
+    this.breeze.gain.gain.setTargetAtTime(fair * (0.012 + 0.01 * Math.sin(t * 0.21)), now, 0.8)
+    if (fair > 0.5 && t >= this.nextBird) {
+      this.nextBird = t + 5 + this.rand() * 9
+      this.bird(now, (this.rand() * 2 - 1) * 0.7)
+    }
     this.gust.filter.frequency.setTargetAtTime(132 + 487 * wind, now, 0.39)
-    this.wash.gain.gain.setTargetAtTime((0.24 + 0.27 * wave + 0.29 * impact) * rear, now, 0.157)
+    this.wash.gain.gain.setTargetAtTime((0.24 + 0.27 * wave + 0.29 * impact) * rear * (0.35 + 0.65 * foul), now, 0.157)
+    // Bow hiss: kept low so motion reads without a constant white-noise bed.
     this.hiss.gain.gain.setTargetAtTime(
-      (0.041 + 0.226 * impact + 0.11 * speed * boat.bowContact) * front,
+      (0.012 + 0.11 * impact + 0.035 * speed * boat.bowContact) * front * (0.4 + 0.6 * foul),
       now,
       0.095,
     )
-    this.hiss.filter.frequency.setTargetAtTime(980 + 1221 * impact + speed * 414, now, 0.095)
+    this.hiss.filter.frequency.setTargetAtTime(760 + 900 * impact + speed * 260, now, 0.095)
     const hz = 31 + thrust * 29 + speed * 9 + Math.sin(t * 9) * 0.34
     this.motor.gain.setTargetAtTime((0.052 + speed * 0.052 + thrust * 0.058) * rear, now, 0.21)
     for (let i = 0; i < this.harmonics.length; i++) {
@@ -231,7 +249,7 @@ class Mixer {
       this.hit(now, 0.64 * boat.slam * front, 155, 1.18, false, this.bow)
       this.hit(now + 0.032, 0.47 * boat.slam * front, 2461, 1.98, true, this.bow)
     }
-    if (thunder) {
+    if (thunder && fair < 0.5) {
       this.hit(now, 1.31, 190, 2.1)
       this.hit(now + 0.048, 0.48, 1147, 1.46, true)
       for (let i = 0; i < 10; i++) {
@@ -243,6 +261,35 @@ class Mixer {
         )
       }
     }
+  }
+
+  // A distant seabird: two or three soft descending whistles.
+  private bird(when: number, pan: number) {
+    const ctx = this.context
+    const out = ctx.createStereoPanner()
+    out.pan.value = pan
+    out.connect(this.master)
+    const calls = 2 + Math.floor(this.rand() * 2)
+    for (let i = 0; i < calls; i++) {
+      const start = when + i * (0.22 + this.rand() * 0.08)
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      const pitch = 1900 + this.rand() * 500
+      osc.frequency.setValueAtTime(pitch, start)
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.62, start + 0.18)
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(0.018, start + 0.03)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2)
+      osc.connect(gain).connect(out)
+      osc.start(start)
+      osc.stop(start + 0.22)
+      osc.onended = () => {
+        osc.disconnect()
+        gain.disconnect()
+      }
+    }
+    setTimeout(() => out.disconnect(), 2000)
   }
 
   fade(active: boolean) {
@@ -312,6 +359,7 @@ export class StormAudio {
     strike: Vector3,
     event: Encounters,
     pressure: number,
+    fair = 0,
   ) {
     // The user may unlock audio between a flash and its delayed arrival.
     // Simulation time also preserves the delay while the game is paused.
@@ -319,6 +367,6 @@ export class StormAudio {
     const thunder = t >= this.nextThunder
     if (thunder) this.nextThunder = Infinity
     if (this.started && !this.paused)
-      this.mix?.update(t, boat, weather, thunder, camera, strike, event, pressure)
+      this.mix?.update(t, boat, weather, thunder, camera, strike, event, pressure, fair)
   }
 }

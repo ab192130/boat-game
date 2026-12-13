@@ -277,6 +277,8 @@ export class Sea {
   })
   readonly bands = [this.swell, this.chop, this.ripple]
   surge = 0
+  // 0 = storm night, 1 = fair-weather day: a calm sea with small long waves.
+  fair = 0
 
   update(t: number, dt: number) {
     // Long groups interfere on a slower period than individual breakers.
@@ -285,9 +287,10 @@ export class Sea {
       0.95,
       Math.cos(t * 0.177 + 0.7) * 0.84 + Math.cos(t * 0.318 - 0.24) * 0.34,
     )
-    this.swell.update(t, dt, 0.68 + this.surge * 0.73)
-    this.chop.update(t, dt, 0.95 + this.surge * 0.18)
-    this.ripple.update(t, dt, 0.94 + this.surge * 0.12)
+    const calm = 1 - this.fair
+    this.swell.update(t, dt, (0.68 + this.surge * 0.73) * (0.22 + 0.78 * calm))
+    this.chop.update(t, dt, (0.95 + this.surge * 0.18) * (0.3 + 0.7 * calm))
+    this.ripple.update(t, dt, (0.94 + this.surge * 0.12) * (0.55 + 0.45 * calm))
   }
 
   // Share of the open-sea waves present at a point: 1 on open water, lower in
@@ -297,13 +300,13 @@ export class Sea {
   height(x: number, z: number) {
     const calm = this.shelter(x, z)
     return (
-      calm * (this.swell.smoothHeight(x, z) + this.rogue.height(x, z)) +
+      calm * (this.swell.smoothHeight(x, z) + (1 - this.fair) * this.rogue.height(x, z)) +
       (0.3 + 0.7 * calm) * this.chop.height(x, z, 1)
     )
   }
 
   // The long rogue profile alone, as the hull's carrier wave.
   rogueHeight(x: number, z: number) {
-    return this.shelter(x, z) * this.rogue.height(x, z)
+    return (1 - this.fair) * this.shelter(x, z) * this.rogue.height(x, z)
   }
 }

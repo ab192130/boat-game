@@ -12,12 +12,12 @@ import { loadMaps, placeLights, worldUniforms } from './render/world.ts'
 import { Chase } from './simulation/camera.ts'
 import { Controls, initialEncounters } from './simulation/controls.ts'
 import { Encounters } from './simulation/encounters.ts'
-import { smooth } from './simulation/math.ts'
-import { Night, type Result, wreckTargets } from './simulation/night.ts'
+import { Night, type Result, nightWrecks } from './simulation/night.ts'
 import { Vessel } from './simulation/vessel.ts'
 import { homeWaters } from './world/archipelago.ts'
 import { makeIslands } from './world/island.ts'
 import { makeWreck } from './world/wreck.ts'
+import { debugPanel } from './debug.ts'
 
 declare function loadingProgress(percent: number): void
 const loading = document.getElementById('loading')!
@@ -44,6 +44,26 @@ function showPrompt(text: string) {
   prompt.hidden = !text
 }
 
+// The night dial: the moon travels across the arc from dusk to dawn and the
+// sun brightens on the right as first light nears. No numbers.
+const dial = document.getElementById('dial')!
+const dialMoon = document.getElementById('dial-moon')!
+const dialSun = document.getElementById('dial-sun')!
+const dialPast = document.getElementById('dial-past')!
+let dialStep = -1
+function showDial(time: number) {
+  const step = Math.round(time * 400)
+  if (step === dialStep) return
+  dialStep = step
+  const a = Math.PI * time
+  const x = (60 - 54 * Math.cos(a)).toFixed(1),
+    y = (36 - 30 * Math.sin(a)).toFixed(1)
+  dialMoon.setAttribute('cx', x)
+  dialMoon.setAttribute('cy', y)
+  dialPast.setAttribute('d', `M6 36 A54 30 0 0 1 ${x} ${y}`)
+  dialSun.setAttribute('opacity', String(0.25 + 0.75 * Math.max(0, (time - 0.5) / 0.5) ** 1.5))
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 function showResult(r: Result) {
   const brought =
@@ -62,6 +82,7 @@ function showResult(r: Result) {
 
 function reveal() {
   document.getElementById('settings')!.hidden = false
+  dial.hidden = false
   loading.classList.add('ready')
   loading.setAttribute('aria-hidden', 'true')
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) loading.remove()
@@ -104,11 +125,13 @@ async function launch() {
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
   const islands = makeIslands(archipelago, world)
   const homeIsle = archipelago.isles[0]
+  const wrecks = nightWrecks()
   const night = new Night(
-    wreckTargets(),
+    wrecks.targets,
     // Back in the lee of the home island, close enough to see the lighthouse.
     (x, z) => archipelago.calm(x, z) < 0.5 && Math.hypot(x - homeIsle.x, z - homeIsle.z) < homeIsle.radius * 6,
     (x, z) => archipelago.calm(x, z) > 0.85,
+    wrecks.sites,
   )
   const key = matchMedia('(pointer: coarse)').matches ? '' : 'Q · '
   const camera = new Chase()
@@ -116,7 +139,8 @@ async function launch() {
   const controls = new Controls(canvas, camera, sound, storm, events.enabled)
   const scene = new Scene()
   const wreck = makeWreck(world, night, boat.group)
-  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, spray.group, storm.mesh, rain(world, compact))
+  const rainfall = rain(world, compact)
+  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -148,6 +172,7 @@ async function launch() {
     canvas.focus({ preventScroll: true })
   })
   resultPanel.addEventListener('click', again)
+  const debug = debugPanel({ night, vessel, storm, archipelago, world, start: { x: -57, z: -9.12 } })
   events.update(0, vessel.position)
   for (let i = 6; i > 0; i--) ocean.sea.update(startTime - 0.6 - i * 0.18, 0.18)
   for (let i = 11; i >= 0; i--) {
@@ -169,9 +194,12 @@ async function launch() {
         world.uTime.value = time
         const hadWave = ocean.sea.rogue.amplitude > 0
         if (changed) events.setEnabled(controls.encounters)
+        events.fair = world.uDay.value
         events.update(time - startTime, vessel.position)
         if (changed && (hadWave || ocean.sea.rogue.amplitude > 0)) spray.resetSurface()
         if (first || dt > 0) {
+          // Fair weather follows the daylight: a calm day, a storm at night.
+          ocean.sea.fair = world.uDay.value
           ocean.sea.update(time, dt)
           vessel.step(dt, ocean.sea, controls.sample())
           archipelago.collide(vessel)
@@ -187,7 +215,12 @@ async function launch() {
         boat.update(vessel, time, renderer)
         islands.update(time)
         wreck.update(time, ocean.sea)
-        world.uDawn.value = smooth(0.72, 1, night.time)
+        // First light builds slowly from the start, so the sky itself is the clock.
+        world.uDawn.value = night.time ** 1.7
+        showDial(night.time)
+        // Toon lookdev: clear daylight has no rain.
+        rainfall.visible = !(world.uToon.value > 0.5 && world.uDay.value > 0.5)
+        debug()
         // The only prompt at sea: what the stop key will do right here.
         showPrompt(
           night.over
@@ -202,9 +235,10 @@ async function launch() {
         )
         placeLights(world, vessel)
         ocean.upload(renderer, vessel, time)
-        world.uStorm.value = ocean.sea.surge
+        world.uStorm.value = ocean.sea.surge * (1 - ocean.sea.fair)
       }
       camera.update(vessel, ocean.sea, delta)
+      storm.fair = world.uDay.value
       const thunder = storm.update(
         time - startTime,
         camera.camera.position,
@@ -222,6 +256,7 @@ async function launch() {
           storm.mesh.position,
           events,
           storm.pressure,
+          world.uDay.value,
         )
       }
       depth.render(renderer, camera.camera, events, storm.reveal)
