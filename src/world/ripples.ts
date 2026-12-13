@@ -58,6 +58,7 @@ export function rippleRingTexture(seed = 3): Texture {
 }
 
 const POOL = 6
+const RES = 24 // grid cells across a ring card
 const PERIOD = 1.7 // seconds between rings
 const LIFE = 5 // seconds a ring lives
 
@@ -74,13 +75,17 @@ export class Ripples {
   readonly group = new Group()
   private rings: Ring[] = []
   private outline: Waterline
+  private readonly base: Float32Array
   private next = 0
   private turn = 0
 
   constructor(world: World) {
     const textures = [rippleRingTexture(3), rippleRingTexture(11), rippleRingTexture(29)]
-    const geometry = new PlaneGeometry(1, 1)
-    geometry.rotateX(-Math.PI / 2)
+    // Subdivided so every vertex can sit on the waves; a flat card at the
+    // centre's height gets cut by the crests round it.
+    const template = new PlaneGeometry(1, 1, RES, RES)
+    template.rotateX(-Math.PI / 2)
+    this.base = Float32Array.from(template.getAttribute('position').array)
     for (let i = 0; i < POOL; i++) {
       const material = new ShaderMaterial({
         uniforms: { ...world, uRing: { value: textures[i % textures.length] }, uLife: { value: 1 } },
@@ -117,7 +122,7 @@ export class Ripples {
             gl_FragColor = vec4(vec3(.93,.97,.98) * (.35 + .65 * uDay), a);
           }`,
       })
-      const mesh = new Mesh(geometry, material)
+      const mesh = new Mesh(template.clone(), material)
       mesh.visible = false
       mesh.frustumCulled = false
       mesh.renderOrder = 2
@@ -150,9 +155,23 @@ export class Ripples {
       ring.material.uniforms.uLife.value = life
       // Oval round the hull: starts just outside it and spreads to ~3x.
       const grow = 1 + life * 1.6
-      ring.mesh.scale.set(7.5 * grow, 1, 17 * grow)
-      ring.mesh.rotation.y = -ring.heading
-      ring.mesh.position.set(ring.x, sea.height(ring.x, ring.z) + 0.1, ring.z)
+      // Lay the ring on the water vertex by vertex, in world space.
+      const sx = 7.5 * grow,
+        sz = 17 * grow
+      const c = Math.cos(ring.heading),
+        sn = Math.sin(ring.heading)
+      const pos = ring.mesh.geometry.getAttribute('position') as BufferAttribute
+      const arr = pos.array as Float32Array
+      for (let v = 0; v < arr.length; v += 3) {
+        const lx = this.base[v] * sx,
+          lz = this.base[v + 2] * sz
+        const wx = ring.x + lx * c - lz * sn
+        const wz = ring.z + lx * sn + lz * c
+        arr[v] = wx
+        arr[v + 1] = sea.height(wx, wz) + 0.1
+        arr[v + 2] = wz
+      }
+      pos.needsUpdate = true
     }
   }
 }
