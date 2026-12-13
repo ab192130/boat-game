@@ -173,12 +173,18 @@ void main() {
   // moon), so it sits in the sea instead of on it. An ellipse the size of
   // the hull, shifted along the light by the height of the cabin.
   if (uToon > .5) {
-    vec3 lightD = uLight;
-    vec2 castP = hullSpace(vWorld.xz + lightD.xz / max(lightD.y, .25) * 1.6);
-    float ell = length(castP / vec2(2.3, 5.3));
-    float cabinS = length((castP - vec2(0., -.4)) / vec2(1.4, 1.8));
-    float drop = max(1. - smoothstep(.75, 1.05, ell), (1. - smoothstep(.7, 1.1, cabinS)) * .8);
-    water *= 1. - drop * mix(.25, .42, smoothstep(.05, .5, uDay));
+    // Contact first: the shadow starts right under the hull and stretches
+    // away from the light, never floats off on its own. The stretch is
+    // capped (a low moon would throw it metres away) and it is a soft,
+    // faint shadow by moonlight.
+    vec2 away = uLight.xz / max(uLight.y, .2);
+    away *= min(1., 1.4 / max(length(away), 1e-3));
+    float drop = 0.;
+    for (int i = 0; i < 4; i++) {
+      vec2 q = hullSpace(vWorld.xz + away * (float(i) / 3.));
+      drop = max(drop, 1. - smoothstep(.8, 1.1, length(q / vec2(2.35, 5.4))));
+    }
+    water *= 1. - drop * mix(.16, .4, smoothstep(.05, .5, uDay));
   }
 
   // The breakup mask advects with the choppy displacement. Fine foam decays
