@@ -12,9 +12,12 @@ import { loadMaps, placeLights, worldUniforms } from './render/world.ts'
 import { Chase } from './simulation/camera.ts'
 import { Controls, initialEncounters } from './simulation/controls.ts'
 import { Encounters } from './simulation/encounters.ts'
+import { smooth } from './simulation/math.ts'
+import { Night, type Result, wreckTargets } from './simulation/night.ts'
 import { Vessel } from './simulation/vessel.ts'
 import { homeWaters } from './world/archipelago.ts'
 import { makeIslands } from './world/island.ts'
+import { makeWreck } from './world/wreck.ts'
 
 declare function loadingProgress(percent: number): void
 const loading = document.getElementById('loading')!
@@ -29,6 +32,32 @@ function showError(error: unknown) {
   document.getElementById('failure')!.textContent =
     'Unable to start the game. Check that WebGL 2 and hardware acceleration are enabled.'
   document.getElementById('retry')!.hidden = false
+}
+
+const prompt = document.getElementById('prompt') as HTMLButtonElement
+const resultPanel = document.getElementById('result')!
+let promptText = ''
+function showPrompt(text: string) {
+  if (text === promptText) return
+  promptText = text
+  prompt.textContent = text
+  prompt.hidden = !text
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+function showResult(r: Result) {
+  const brought =
+    r.people + r.crates === 0
+      ? 'You came back with nobody.'
+      : `You brought back ${[r.people && plural(r.people, 'person', 'people'), r.crates && plural(r.crates, 'crate', 'crates')]
+          .filter(Boolean)
+          .join(' and ')}.`
+  const lost = r.lost ? `${plural(r.lost, 'person was', 'people were')} not found.` : 'Nobody was left in the water.'
+  const title = r.state === 'home' ? 'Home before dawn' : 'Dawn caught you at sea'
+  const how =
+    r.state === 'dawn' ? '<p>The storm threw the boat ashore. One of those on deck went over the side.</p>' : ''
+  resultPanel.innerHTML = `<h2>${title}</h2>${how}<p>${brought}<br>${lost}</p><small>Press Enter or tap to go out again</small>`
+  resultPanel.hidden = false
 }
 
 function reveal() {
@@ -74,11 +103,20 @@ async function launch() {
   world.uLee.value.set(archipelago.leeX, archipelago.leeZ)
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
   const islands = makeIslands(archipelago, world)
+  const homeIsle = archipelago.isles[0]
+  const night = new Night(
+    wreckTargets(),
+    // Back in the lee of the home island, close enough to see the lighthouse.
+    (x, z) => archipelago.calm(x, z) < 0.5 && Math.hypot(x - homeIsle.x, z - homeIsle.z) < homeIsle.radius * 6,
+    (x, z) => archipelago.calm(x, z) > 0.85,
+  )
+  const key = matchMedia('(pointer: coarse)').matches ? '' : 'Q · '
   const camera = new Chase()
   const post = new Lens(renderer, world, hdr)
   const controls = new Controls(canvas, camera, sound, storm, events.enabled)
   const scene = new Scene()
-  scene.add(makeSky(world), ocean.mesh, islands.group, boat.group, spray.group, storm.mesh, rain(world, compact))
+  const wreck = makeWreck(world, night, boat.group)
+  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, spray.group, storm.mesh, rain(world, compact))
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -94,6 +132,22 @@ async function launch() {
   // Enter the scene already under way. Integrate the actual hull and spray
   // through the preceding trough so there is no burst of particles at startup.
   vessel.position.set(-57, 0, -9.12)
+  // Stop and take aboard. The helm does nothing while the boat holds.
+  const toggleHold = () => {
+    if (night.over || controls.paused) return
+    vessel.hold = !vessel.hold
+  }
+  const again = () => night.over && location.reload()
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+    if (event.code === 'KeyQ') toggleHold()
+    if (event.code === 'Enter') again()
+  })
+  prompt.addEventListener('click', () => {
+    toggleHold()
+    canvas.focus({ preventScroll: true })
+  })
+  resultPanel.addEventListener('click', again)
   events.update(0, vessel.position)
   for (let i = 6; i > 0; i--) ocean.sea.update(startTime - 0.6 - i * 0.18, 0.18)
   for (let i = 11; i >= 0; i--) {
@@ -108,7 +162,7 @@ async function launch() {
     const delta = first ? 1 / 60 : Math.max(0, Math.min(0.067, (ms - last) * 0.001))
     last = ms
     if (first || controls.needsDraw) {
-      const dt = controls.paused ? 0 : delta
+      const dt = controls.paused || night.over ? 0 : delta
       const changed = controls.encounters !== events.enabled
       if (first || dt > 0 || changed) {
         time += dt
@@ -121,12 +175,31 @@ async function launch() {
           ocean.sea.update(time, dt)
           vessel.step(dt, ocean.sea, controls.sample())
           archipelago.collide(vessel)
+          night.update(dt, vessel)
+          if (night.over) {
+            vessel.hold = false
+            showResult(night.result())
+          }
         } else {
           // Rebase a paused hull without advancing the clock or helm.
           vessel.followWave(ocean.sea)
         }
         boat.update(vessel, time, renderer)
         islands.update(time)
+        wreck.update(time, ocean.sea)
+        world.uDawn.value = smooth(0.72, 1, night.time)
+        // The only prompt at sea: what the stop key will do right here.
+        showPrompt(
+          night.over
+            ? ''
+            : vessel.hold
+              ? night.free <= 0 && !night.boarding
+                ? `Deck full · ${key}Get under way`
+                : `${key}Get under way`
+              : night.canStop(vessel)
+                ? `${key}Stop and take aboard`
+                : '',
+        )
         placeLights(world, vessel)
         ocean.upload(renderer, vessel, time)
         world.uStorm.value = ocean.sea.surge

@@ -1,4 +1,4 @@
-uniform float uTime, uFlash, uStorm;
+uniform float uTime, uFlash, uStorm, uDawn;
 uniform vec3 uLight, uBolt, uHull, uDeckL, uDeckR, uStern, uCabin;
 uniform vec3 uSearch, uForward;
 uniform vec4 uAxis;
@@ -52,7 +52,7 @@ float lightPath(vec3 ray, vec3 source) {
 }
 vec3 mist(vec3 ray) {
   float cloud = pow(lightPath(ray,uLight), 12.);
-  return vec3(.036,.06,.096) + cloud * vec3(.089,.117,.158) +
+  return vec3(.036,.06,.096) + uDawn * vec3(.13,.12,.13) + cloud * vec3(.089,.117,.158) +
          uFlash * whiteFlash * (.054 + pow(lightPath(ray,uBolt),50.)*.189);
 }
 vec3 air(vec3 color, vec3 ray, float d) {

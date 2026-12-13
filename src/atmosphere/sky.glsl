@@ -41,6 +41,8 @@ void main() {
   float source = glint(d,uBolt,34.);
   float core = glint(d,uBolt,992.);
   color += whiteFlash * uFlash * ((.024+source*.43) * (.108+1.06*y) + .71*core);
+  // Grey first light behind the storm, warmest low in the east.
+  color = mix(color, color * 2.2 + vec3(.11,.105,.11) * (1.-.6*h) + vec3(.06,.03,.01) * sat(d.x) * (1.-h), uDawn);
   color = mix(mist(d), color, smoothstep(-.042,.111+.036*away,d.y+.019*(downpour-.5)));
   gl_FragColor = vec4(color+beamMist(d,1600.),1.);
 }

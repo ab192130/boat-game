@@ -60,6 +60,8 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     // Islands (x, z, radius, unused) and the direction the storm waves travel.
     uIsles: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
     uLee: { value: new Vector2(1, 0) },
+    // 0 through the night, rising to 1 at dawn.
+    uDawn: { value: 0 },
   }
 }
 export type World = ReturnType<typeof worldUniforms>

@@ -119,7 +119,7 @@ void main() {
   gl_FragColor = vec4(uColor * (core * 3. + halo) * uOn * vFade, 1.);
 }`
 
-function makeGlow(world: World, color: [number, number, number], pixels: number) {
+export function makeGlow(world: World, color: [number, number, number], pixels: number) {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0], 3))
   const material = new ShaderMaterial({

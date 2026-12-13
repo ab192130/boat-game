@@ -48,6 +48,10 @@ export class Vessel {
   private carrier = 0
   private initialized = false
   private autoCruise = true
+  // Stop and hold: the engine keeps the boat in place against the current.
+  // The helm does nothing while holding.
+  hold = false
+  private anchor = 0
   impact = 0
   slam = 0
   bowContact = 0
@@ -55,10 +59,13 @@ export class Vessel {
 
   // Integrate steering separately from buoyancy, so an unpowered boat still drifts.
   private advance(dt: number, control: Helm) {
-    if (control.thrust !== 0) this.autoCruise = false
-    const command = this.autoCruise ? 0.54 : control.thrust
+    this.anchor = damp(this.anchor, this.hold ? 1 : 0, 1.6, dt)
+    // Releasing the hold leaves the engine idle rather than resuming cruise,
+    // so the boat does not lurch away from anyone still in the water.
+    if (control.thrust !== 0 || this.hold) this.autoCruise = false
+    const command = this.hold ? 0 : this.autoCruise ? 0.54 : control.thrust
     this.throttle = damp(this.throttle, command, command < this.throttle ? 3.8 : 2.4, dt)
-    this.rudder = damp(this.rudder, control.turn, 4.8, dt)
+    this.rudder = damp(this.rudder, this.hold ? 0 : control.turn, 4.8, dt)
     const throttleForce = this.throttle * (this.throttle < 0 ? 3.7 : 6.9)
     // Running head-on into a wall of water spends forward momentum.
     const entryDrag =
@@ -70,15 +77,21 @@ export class Vessel {
         pace * (drag + Math.abs(this.rudder) * 0.069) -
         this.pitch * Math.min(4, Math.abs(pace) * 0.64)) *
       dt
+    pace *= Math.exp(-1.6 * this.anchor * dt)
     this.speed = pace * speedScale
     const steer = clamp(Math.abs(pace) / 7, 0.155, 1.15)
     this.yawRate = damp(this.yawRate, this.rudder * steer * 0.48 * (pace < -0.28 ? -1 : 1), 2.6, dt)
     this.heading += this.yawRate * dt
-    this.drift = damp(this.drift, -pace * this.yawRate * 0.24 - this.roll * 1.72, 1.6, dt)
+    const free = 1 - this.anchor
+    this.drift = damp(this.drift, (-pace * this.yawRate * 0.24 - this.roll * 1.72) * free, 1.6, dt)
     const sine = Math.sin(this.heading),
       cosine = Math.cos(this.heading)
     this.course
-      .set(pace * sine + this.drift * cosine - 0.23, 0, -pace * cosine + this.drift * sine + 0.47)
+      .set(
+        pace * sine + this.drift * cosine - 0.23 * free,
+        0,
+        -pace * cosine + this.drift * sine + 0.47 * free,
+      )
       .multiplyScalar(speedScale)
     this.position.addScaledVector(this.course, dt)
   }
