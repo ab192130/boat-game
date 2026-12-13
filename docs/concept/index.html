@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mayak gecələri</title>
+<meta name="claude:search" content="A cinematic scrolling concept page in Azerbaijani for an open-world archipelago boat game about a lighthouse boatkeeper, a keeper rather than a hero, who rescues people and salvages cargo on stormy nights. Full-screen in-game renders, a drawn map of the archipelago with shelters and lighthouses, the day and night rhythm with fishing as a day activity, storm zones, harbours, one night told minute by minute, what the player can lose, borrowed industry patterns and the next prototype. Game pitch page, key art one-pager.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,600..900&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#061015;--deep:#0b1c22;--line:#1d3a42;--ink:#eef4f3;--dim:#a3b9b8;--sea:#46b8ad;--fire:#e8553a;--lamp:#ffd27a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-stretch:80%;line-height:1;margin:0;font-weight:900}
+h1{font-size:clamp(52px,10vw,128px)}
+h2{font-size:clamp(36px,6vw,72px)}
+h3{font-size:22px;font-weight:800;font-stretch:90%}
+p{margin:0 0 14px;max-width:60ch}
+.k{color:var(--lamp)}
+.dim{color:var(--dim)}
+.gut{padding-inline:max(6vw,16px)}
+
+/* full-bleed scenes */
+.scene{position:relative;min-height:100vh;display:grid;align-items:end;overflow:hidden;isolation:isolate}
+.scene>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.scene::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#06101500 30%,#061015d9 78%,#061015 100%)}
+.scene.top{align-items:start}
+.scene.top::after{background:linear-gradient(180deg,#061015 0%,#061015cc 30%,#06101500 62%)}
+.copy{padding-block:clamp(48px,9vh,110px);max-width:1240px;width:100%;margin:0 auto}
+.copy p{font-size:clamp(18px,1.7vw,21px)}
+.kicker{font-family:Archivo,sans-serif;font-weight:700;font-stretch:90%;color:var(--sea);font-size:18px;margin-bottom:14px}
+.cap{position:absolute;right:max(6vw,16px);top:20px;font-size:13px;color:var(--dim);background:#0610159c;padding:4px 10px;border-radius:6px}
+
+/* kinetic: scroll-driven, content always present */
+@supports (animation-timeline: view()){
+  @media (prefers-reduced-motion:no-preference){
+    .scene>img{animation:push linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+    .copy>*{animation:rise linear both;animation-timeline:view();animation-range:entry 10% cover 40%}
+    .bolt{animation:strike linear both;animation-timeline:view();animation-range:cover 30% cover 55%}
+  }
+}
+@keyframes push{from{transform:scale(1.18) translateY(-3%)}to{transform:scale(1) translateY(3%)}}
+@keyframes rise{from{transform:translateY(40px);opacity:.25}to{transform:none;opacity:1}}
+@keyframes strike{0%,100%{opacity:0}8%{opacity:.7}14%{opacity:.08}22%{opacity:.45}40%{opacity:0}}
+.bolt{position:absolute;inset:0;background:#f4f8ff;opacity:0;z-index:-1;pointer-events:none}
+
+/* hero */
+.hero .copy{padding-bottom:clamp(56px,12vh,140px)}
+.hero .tags{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:22px;font-family:Archivo,sans-serif;font-stretch:90%;font-weight:700;font-size:17px}
+.hero .tags span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lamp);margin-right:8px;vertical-align:2px}
+@supports (animation-timeline: scroll()){@media (prefers-reduced-motion:no-preference){.hero>img{animation:hero linear both;animation-timeline:scroll();animation-range:0 100vh}}}
+@keyframes hero{from{transform:scale(1.04)}to{transform:scale(1.2) translateY(6%)}}
+
+nav.scroll{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px max(6vw,16px);background:#061015ee;border-bottom:1px solid var(--line)}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:15px;min-height:44px;display:flex;align-items:center}
+nav a:hover,nav a:focus-visible{background:var(--deep);outline:none}
+nav a:focus-visible{box-shadow:0 0 0 2px var(--sea)}
+
+/* plain bands */
+.band{padding-block:clamp(56px,10vh,120px)}
+.wrap{max-width:1240px;margin:0 auto}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(24px,4vw,64px);align-items:center}
+@media(max-width:860px){.split{grid-template-columns:1fr}}
+.map{width:100%;height:auto;display:block;border-radius:14px;background:#0a2129}
+.points{margin:22px 0 0;padding:0;list-style:none}
+.points li{padding:12px 0;border-top:1px solid var(--line)}
+.points b{display:block;font-family:Archivo,sans-serif;font-stretch:90%;font-size:19px;color:var(--ink)}
+
+.day-night{display:grid;grid-template-columns:1fr 0.6fr 1.5fr;min-height:62vh}
+.day-night>div{position:relative;padding:28px max(3vw,16px);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;isolation:isolate}
+.day-night h3{font-size:clamp(26px,3vw,40px);margin-bottom:10px}
+.day-night p{font-size:16px;margin:0}
+.dn-day{background:linear-gradient(180deg,#bcd7d6,#7fb3b4 60%,#4b8e93);color:#0a1d20}
+.dn-eve{background:linear-gradient(180deg,#5a6a78,#2e4651);color:#fff}
+.dn-night{color:var(--ink)}
+.dn-night img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.dn-night::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#06101500 30%,#061015e6)}
+.dn-day small,.dn-eve small{opacity:.8;font-size:13px;margin-top:10px}
+@media(max-width:760px){.day-night{grid-template-columns:1fr}.day-night>div{min-height:36vh}}
+
+.night-log{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:34px;border-left:2px solid var(--line)}
+.night-log div{position:relative;padding:0 0 26px 30px;max-width:72ch}
+.night-log div::before{content:"";position:absolute;left:-8px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--sea)}
+.night-log div.warn::before{background:var(--fire)}
+.night-log div.calm::before{background:var(--lamp)}
+.night-log time{font-family:Archivo,sans-serif;font-stretch:85%;font-weight:800;font-size:22px;display:block;color:var(--sea)}
+.night-log .warn time{color:var(--fire)}
+.night-log .calm time{color:var(--lamp)}
+
+.stakes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px;margin-top:30px}
+.stakes div{border-top:3px solid var(--fire);padding-top:14px}
+.stakes div:first-child{border-color:var(--lamp)}
+.stakes h3{margin-bottom:8px}
+.stakes p{font-size:16px;color:var(--dim);margin:0}
+
+.alt-band{background:var(--deep)}
+.zones div{border-color:var(--sea)}
+.zones div:first-child{border-color:#a3b9b8}
+.patterns div,.patterns div:first-child{border-color:var(--lamp)}
+.open{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:34px}
+.open ul{margin:12px 0 0;padding-left:20px;color:var(--dim)}
+.open li{margin-bottom:8px}
+.proto{background:var(--sea);color:#04140f}
+.proto h2,.proto h3{color:#04140f}
+.proto .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:22px;margin-top:28px}
+.proto .grid div{border-top:2px solid #04140f;padding-top:12px;font-size:16px}
+.proto .grid b{display:block;font-family:Archivo,sans-serif;font-stretch:90%;font-size:20px}
+.proto .q{font-family:Archivo,sans-serif;font-stretch:85%;font-weight:900;font-size:clamp(26px,3.4vw,40px);line-height:1.1;margin-top:36px;max-width:28ch}
+footer{padding:26px max(6vw,16px);color:var(--dim);font-size:14px}
+</style>
+</head>
+<body>
+
+<header class="scene hero" id="top">
+  <img src="boat.jpg" alt="Kiçik qırmızı qayıq gecə fırtınasında köpüklü dalğaların arasında">
+  <div class="copy gut">
+    <div class="kicker">Storm Crossing · oyun konsepti</div>
+    <h1>Mayak<br>gecələri</h1>
+    <p style="margin-top:22px">Fırtınalı arxipelaqdakı mayakın qayıqçısısan. Gündüz ev suları sakitdir. Gecə fırtına qopur və dənizdə kimsə köməyə çağırır.</p>
+    <div class="tags"><span>Açıq dünya arxipelaq</span><span>Gündüz və gecə</span><span>Xilas və tapıntı</span><span>Sirr</span></div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Bölmələr">
+  <a href="#fantaziya">Fantaziya</a><a href="#arxipelaq">Arxipelaq</a><a href="#zonalar">Fırtınanın iki oxu</a><a href="#ritm">Gündüz və gecə</a><a href="#baliq">Balıqçılıq</a><a href="#gece">Bir gecə</a><a href="#xilas">Xilas</a><a href="#ildirim">İldırım</a><a href="#risk">Nəyi itirirsən</a><a href="#sirr">Mayak və sirr</a><a href="#limanlar">Limanlar</a><a href="#patternler">Pattern-lər</a><a href="#novbeti">Növbəti addım</a>
+</nav>
+
+<section class="scene" id="fantaziya">
+  <img src="wave.jpg" alt="Nəhəng dalğanın qarşısında üfüqdə görünən kiçik gəmi işıqları" loading="lazy">
+  <span class="cap">Oyundan kadr</span>
+  <div class="copy gut">
+    <div class="kicker">Əsas fantaziya</div>
+    <h2>Sən qəhrəman deyilsən.<br>Sən gedən adamsan.</h2>
+    <p style="margin-top:18px">Kiçik insan, böyük dəniz. Dənizi məğlub etmirsən: onu oxuyursan, ondan gizlənirsən, doğru anı gözləyirsən. Çıxırsan, çünki kimsə çıxmalıdır. Hamını xilas edə bilmirsən, məna cəhd etməkdədir. Oyun səni heç vaxt qəhrəman adlandırmır. Ton melanxolikdir: qorxu dənizdən, kədər itkilərdən gəlir.</p>
+  </div>
+</section>
+
+<section class="band gut" id="arxipelaq">
+  <div class="wrap split">
+    <div>
+      <div class="kicker">Açıq dünya</div>
+      <h2>Arxipelaq özü oyundur</h2>
+      <p style="margin-top:18px">Sabit marşrut yoxdur. Hara gedəcəyini özün seçirsən. Dünyanın coğrafiyası qaydaları özü yaradır, oyunçuya cədvəl və rəqəm göstərmək lazım olmur.</p>
+      <ul class="points">
+        <li><b>Adalar sığınacaqdır</b>Adanın küləkaltı tərəfində dalğa sakitləşir. Gecə bir sığınacaqdan digərinə keçirsən. Ən böyük qərar anları açıq su keçidlərindədir.</li>
+        <li><b>Mayaklar yol göstərir</b>Hər adanın öz işığı və ritmi var. Xəritə və HUD azdır, dünyanın özü yol göstərir.</li>
+        <li><b>Uzaqlaşdıqca dəniz dəyişir</b>Evdən uzaqda fırtına daha güclüdür, qəzalar və xarabalıqlar da oradadır.</li>
+      </ul>
+    </div>
+    <svg class="map" viewBox="0 0 1000 680" role="img" aria-labelledby="map-t">
+      <title id="map-t">Arxipelaqın sxemi: mərkəzdə ev mayakı, ətrafda sığınacaqlı adalar, şərqdə uzaq fırtına zonası</title>
+      <defs>
+        <radialGradient id="far" cx="88%" cy="30%" r="55%"><stop offset="0" stop-color="#02080b"/><stop offset="1" stop-color="#02080b" stop-opacity="0"/></radialGradient>
+        <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="1000" height="680" fill="#0a2129"/>
+      <rect width="1000" height="680" fill="url(#far)"/>
+      <g fill="none" stroke="#174047" stroke-width="1.5">
+        <path d="M0 120 Q250 90 500 130 T1000 110"/><path d="M0 300 Q260 270 520 310 T1000 290"/><path d="M0 500 Q240 470 500 510 T1000 490"/>
+      </g>
+      <g fill="#1d5c5c" opacity=".55">
+        <ellipse cx="300" cy="415" rx="120" ry="60"/><ellipse cx="560" cy="255" rx="85" ry="42"/><ellipse cx="190" cy="185" rx="70" ry="34"/><ellipse cx="700" cy="505" rx="80" ry="38"/>
+      </g>
+      <g fill="#2c3b33" stroke="#4f6a5d" stroke-width="2">
+        <path d="M210 330 Q250 290 310 300 Q370 300 380 345 Q370 385 300 390 Q230 392 210 360Z"/>
+        <path d="M500 190 Q540 170 580 185 Q610 205 590 228 Q550 240 515 228 Q490 210 500 190Z"/>
+        <path d="M140 130 Q170 112 205 122 Q225 140 205 158 Q170 166 148 152Z"/>
+        <path d="M650 440 Q690 420 730 435 Q750 455 728 475 Q690 485 660 470 Q640 455 650 440Z"/>
+        <path d="M850 150 Q880 135 905 150 Q915 168 895 180 Q865 186 852 170Z" opacity=".7"/>
+        <path d="M900 560 Q925 548 950 560 Q956 578 935 586 Q910 588 900 575Z" opacity=".7"/>
+      </g>
+      <g>
+        <circle cx="300" cy="330" r="70" fill="url(#glow)"/><circle cx="300" cy="330" r="7" fill="#ffd27a"/>
+        <circle cx="555" cy="198" r="40" fill="url(#glow)"/><circle cx="555" cy="198" r="5" fill="#ffd27a"/>
+        <circle cx="690" cy="447" r="40" fill="url(#glow)"/><circle cx="690" cy="447" r="5" fill="#ffd27a"/>
+      </g>
+      <g fill="none" stroke="#a3b9b8" stroke-width="2" stroke-dasharray="6 7">
+        <path d="M330 390 Q440 330 520 230"/><path d="M340 395 Q520 470 660 470"/><path d="M600 215 Q760 200 850 165"/>
+      </g>
+      <g fill="#e8553a"><circle cx="455" cy="300" r="7"/><circle cx="800" cy="330" r="7"/><circle cx="880" cy="430" r="7"/></g>
+      <g fill="none" stroke="#a3b9b8" stroke-width="2"><circle cx="930" cy="250" r="12"/><circle cx="830" cy="560" r="12"/></g>
+      <g stroke="#eef4f3" stroke-width="3" fill="none"><path d="M60 600 h90"/><path d="M135 588 l15 12 l-15 12"/></g>
+      <g font-family="Inter,sans-serif" font-size="17" fill="#eef4f3">
+        <text x="230" y="420">Ev mayakı</text>
+        <text x="225" y="470" fill="#9fd8cf">Sığınacaq (küləkaltı)</text>
+        <text x="375" y="282" fill="#ffb4a3">Batan qayıq</text>
+        <text x="425" y="355" fill="#a3b9b8">Açıq su keçidi</text>
+        <text x="790" y="215" fill="#a3b9b8">Uzaq fırtına</text>
+        <text x="860" y="285" fill="#a3b9b8">Xarabalıq?</text>
+        <text x="60" y="640" fill="#a3b9b8">Külək</text>
+      </g>
+    </svg>
+  </div>
+  <p class="wrap dim" style="font-size:14px;margin-top:14px">Sxem çəkilmədir. Adalar oyunda hələ yoxdur.</p>
+</section>
+
+<section class="band gut alt-band" id="zonalar">
+  <div class="wrap">
+    <div class="kicker">Fırtınanın iki oxu</div>
+    <h2>Vaxt gücü, məkan xarakteri təyin edir</h2>
+    <p style="margin-top:18px">Zona gündüz də, gecə də mövcuddur. Gündüz onun zəif versiyası olur, gecə isə tam gücü. Ona görə “sakit gündüz, fırtınalı gecə” ilə zonalar bir-birinə zidd deyil.</p>
+    <div class="stakes zones">
+      <div><h3>Duman</h3><p><b class="k">Gündüz</b> yüngül duman. <b class="k">Gecə</b> tam korsan: ildırım görünmür, yalnız səs və mayak işığı qalır.</p></div>
+      <div><h3>İldırım sahəsi</h3><p><b class="k">Gündüz</b> uzaqdan gurultu eşidilir. <b class="k">Gecə</b> hər tərəf çaxır və hər şey görünür, amma dalğalar ən böyüyüdür.</p></div>
+      <div><h3>Dalğa kanalı</h3><p><b class="k">Gündüz</b> uzun, sakit swell. <b class="k">Gecə</b> iki ada arasında rogue dalğaların dəhlizi.</p></div>
+      <div><h3>Uzaq sular</h3><p>Gündüz də heç vaxt sakitləşmir. İçində isə yeganə sakit nöqtə var: <b class="k">fırtınanın gözü</b>, sirrin mərkəzi.</p></div>
+    </div>
+    <p style="margin-top:24px">Gündüz zonaları təhlükəsiz öyrənirsən: kanalın formasını, sığınacağın yerini. Gecə bu bilikdən istifadə edirsən. Bilik qorxunu idarə etməyə kömək edir.</p>
+    <p class="dim" style="font-size:14px">Kodda bu tək bir funksiyadır: zona × gün vaxtı fırtınanın gücünü və ildırımın tezliyini verir. MVP-də bir zona olacaq, yalnız gecə.</p>
+  </div>
+</section>
+
+<section id="ritm">
+  <div class="band gut" style="padding-bottom:28px">
+    <div class="wrap">
+      <div class="kicker">Ritm</div>
+      <h2>Gündüz gecəni qorxulu edir</h2>
+      <p style="margin-top:18px">Hər şey həmişə təhlükəli olsa, oyunçu buna alışır. Sakit gündüz gecəyə məna verir.</p>
+    </div>
+  </div>
+  <div class="day-night">
+    <div class="dn-day"><h3>Gündüz</h3><p>Ev suları sakitdir, zonalar zəif versiyadadır. Balıq tutursan, təmir edirsən, zonaları öyrənirsən.</p><small>Gündüz səhnəsi oyunda hələ yoxdur</small></div>
+    <div class="dn-eve"><h3>Axşam</h3><p>Üfüqdə fırtına. Bu gecə çıxırsan, yoxsa yox?</p></div>
+    <div class="dn-night"><img src="night.jpg" alt="Gecə qaranlığında dalğalar arasında uzaqda gəmi işığı" loading="lazy"><h3>Gecə</h3><p>Fırtına. Ən böyük risk də, ən dəyərli tapıntılar da buradadır. Oyunun ürəyi bu hissədir.</p></div>
+  </div>
+</section>
+
+<section class="band gut" id="baliq">
+  <div class="wrap split">
+    <div>
+      <div class="kicker">Gündüz işi</div>
+      <h2>Balıqçılıq gecəyə xidmət edir</h2>
+    </div>
+    <div>
+      <p>Balıqçılıq qısa və sadədir: ayrıca minioyun və ya iqtisadiyyat deyil. Dredge-in əsası balıqçılıqdır. Onu böyütsək, onun surətinə çevrilərik.</p>
+      <ul class="points">
+        <li><b>Qazanc</b>Yanacaq və təmir üçün.</li>
+        <li><b>İpucu</b>Balığın davranışı və balıqçıların söhbəti bu gecə fırtınanın harada zəif olacağını göstərir.</li>
+        <li><b>Qəribə tapıntılar</b>Torda çıxan əşyalar sirrə aparır.</li>
+      </ul>
+      <p class="dim" style="font-size:14px;margin-top:14px">MVP-də yoxdur. Gündüz səhnəsi ilə birlikdə gəlir.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band gut" id="gece">
+  <div class="wrap">
+    <div class="kicker">Bir gecə, təxminən 8 dəqiqə</div>
+    <h2>“Bir az da qalım?”</h2>
+    <div class="night-log">
+      <div class="calm"><time>0:00</time>Ev mayakından çıxırsan. Göyərtədə boş yer çoxdur. Küləkaltı sakit sudasan, hələ təhlükə yoxdur.</div>
+      <div><time>0:50</time>İldırım çaxır. Bir anlıq şərqdə qırmızı fişəng görünür: kimsə batır. Ora açıq su keçidindən gedir.</div>
+      <div class="warn"><time>2:10</time>Keçiddəsən. Sağdan uğultu gəlir, üfüqdə ağ köpük xətti görünür. Burnu dalğaya çevirirsən, amma gecikirsən: dalğa göyərtəni süpürür və bir qutu dənizə düşür. Kabinənin işığı sönüb-yanır.</div>
+      <div><time>3:30</time>Batan qayığın yanındasan. Suda üç nəfər var. Gəmini dayandırırsan: indi nə dönə, nə də qaça bilərsən. Birinci nəfər relsdən dırmaşır.</div>
+      <div class="warn"><time>3:50</time>Üfüqdə köpük xətti, uğultu artır. Dalğaya ancaq bir nəfərlik vaxt qalıb. İkincisini götürüb dönürsən. Üçüncü suda qalır, dalğadan sonra onu artıq görmürsən.</div>
+      <div class="calm"><time>4:40</time>Yaxındakı adanın küləkaltısına sığınırsan. Burada nəfəs alırsan, xilas etdiklərin sənə gəmilərinin niyə bu sulara gəldiyini danışır. Üçüncü haqqında heç kim danışmır.</div>
+      <div><time>5:30</time>Növbəti ildırımda uzaqda, fırtınanın ən güclü yerində bir siluet görünür. Xarabalıqdır? İndi gedirsən, yoxsa başqa gecəyə saxlayırsan?</div>
+      <div class="warn"><time>6:40</time>Evə dönürsən. Son keçiddə böyük dalğa gəlir. Ağır gəmi gec dönür, kimsə relsdən yapışıb qışqırır. Bu dəfə hamı göyərtədə qalır.</div>
+      <div class="calm"><time>7:50</time>Mayakın işığı yaxınlaşır. Limandasan. Üfüq ağarır.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band gut alt-band" id="xilas">
+  <div class="wrap">
+    <div class="kicker">Əsas qayda: qərar, bacarıq yox</div>
+    <h2>Dayan və götür</h2>
+    <p style="margin-top:18px">Gəmini sürmək heç vaxt çətinliyin mənbəyi deyil. Küləyə qarşı yerində qalmaq, dəqiq manevr, vaxtlama minioyunu yoxdur. Hər yeni mexanika bir sualla yoxlanır: qərar tələb edir, yoxsa bacarıq?</p>
+    <div class="stakes">
+      <div><h3>Yaxınlaş</h3><p>Gəmi asan idarə olunur. İnsanın yanına çatmaq çətin deyil.</p></div>
+      <div><h3>Dayan</h3><p>Bir düymə ilə gəmi dayanır və yerində qalır. Bu müddətdə dönə bilmirsən: müdafiəsizsən.</p></div>
+      <div><h3>Götür</h3><p>Hər insanın göyərtəyə çıxması bir neçə saniyə çəkir. Göyərtədə 4 yer var, hər insan gəmini ağırlaşdırır.</p></div>
+      <div><h3>Dalğa gəlir</h3><p>Vaxtın nə qədər qaldığını hiss edirsən. Bir nəfər də götürürsən, yoxsa indi dönürsən?</p></div>
+    </div>
+    <p style="margin-top:26px"><b class="k">Uğursuzluq yumşaqdır, amma ağırdır.</b> Sübh səni dənizdə tapsa, fırtına səni sahilə atır: gəmi zədələnir, göyərtədəkilərin bir hissəsi itir. Batsan, gecə bitir: sən sağ qalırsan, onlar yox. Oyun hər zaman davam edir.</p>
+  </div>
+</section>
+
+<section class="scene top" id="ildirim">
+  <img src="storm.jpg" alt="Qaranlıq dənizdə qayıq, üfüqdə şaquli ildırım" loading="lazy">
+  <div class="bolt" aria-hidden="true"></div>
+  <span class="cap" style="top:auto;bottom:20px">Oyundan kadr</span>
+  <div class="copy gut">
+    <div class="kicker">İldırım göstərir</div>
+    <h2>Bir saniyəlik<br>xəritə</h2>
+    <p style="margin-top:18px">Qaranlıqda projektorun işığı uzağa çatmır. Hər çaxma dənizi bir anlıq göstərir: adaların silueti, qayalar, fişənglər, gələn dalğa. Gördüyünü yadda saxlayıb qaranlığa qayıdırsan.</p>
+  </div>
+</section>
+
+<section class="band gut" id="risk">
+  <div class="wrap">
+    <div class="kicker">Ürəyində 3 can yoxdur</div>
+    <h2>Nəyi itirə bilərsən</h2>
+    <p style="margin-top:18px">Ekranda can sayğacı yoxdur. Gəminin vəziyyətini gəminin özündə görürsən: gövdə cırıldayır, göyərtəyə su dolur, işıqlar titrəyir. Əsl risk isə qayğı göstərdiyin şeylərdədir.</p>
+    <div class="stakes">
+      <div><h3>İnsanlar</h3><p>Pis dalğa kimisə göyərtədən apara bilər. Ən ağır itki budur və ən çox yadda qalan da.</p></div>
+      <div><h3>Yük</h3><p>Dalğa qutuları süpürür. Gecənin qazancı gözünün qabağında azalır.</p></div>
+      <div><h3>Vaxt</h3><p>Sübhə qədər qayıtmalısan. Hər gecikmə növbəti qərarı çətinləşdirir.</p></div>
+      <div><h3>Gəmi</h3><p>Ağır zərbələrdən sonra gəmi yavaşlayır və gec dönür. Səbəblər zəncir kimi bir-birinə bağlanır, batmaq tək bir səhvdən yox, bu zəncirdən olur.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="sirr">
+  <img src="above.jpg" alt="Yuxarıdan görünən qırmızı qayıq, ətrafında köpüklü qaranlıq dəniz" loading="lazy">
+  <span class="cap">Oyundan kadr</span>
+  <div class="copy gut">
+    <div class="kicker">Mayak və sirr</div>
+    <h2>Uzaq dəniz niyə<br>heç sakitləşmir?</h2>
+    <p style="margin-top:18px">Ev suları gündüz sakitləşir, uzaq sular isə heç vaxt. Onun fırtınası hər gecə bizə doğru gəlir. Ortasında isə sakit bir göz var. Xilas etdiklərin mayakda qalır. Hər birinin öz hekayəsi var. Uzaq sulardakı xarabalıqlar və balinalar da tapmacanın parçalarıdır. Mükafat qızıl deyil, anlamaqdır.</p>
+  </div>
+</section>
+
+<section class="band gut alt-band" id="limanlar">
+  <div class="wrap split">
+    <div>
+      <div class="kicker">Limanlar</div>
+      <h2>Ev mayakı və uzaq limanlar</h2>
+    </div>
+    <ul class="points">
+      <li><b>Ev mayakı oyunun mərkəzidir</b>Burada təmir edirsən və hər dəfə bir şeyi yaxşılaşdırırsan. Xilas etdiklərin burada yaşayır.</li>
+      <li><b>Adaların kiçik limanları (sonra)</b>Xilas etdiyin insanı evinə aparırsan, yanacaq alırsan, yeni hekayə eşidirsən. Hər yeni liman bir kəşfdir.</li>
+      <li><b>MVP-də</b>Yalnız ev mayakı var.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band gut" id="patternler">
+  <div class="wrap">
+    <div class="kicker">Sənayedən dərslər</div>
+    <h2>MVP-nin dörd pattern-i</h2>
+    <div class="stakes patterns">
+      <div><h3>Extraction loop</h3><p>Dredge, Subnautica, extraction shooter-lər. Çıx, topla, sübhə qədər qayıt. Qayıtmasan, daşıdığını itirirsən. “Bir az da qalım?” sualı buradan doğur.</p></div>
+      <div><h3>Telegraphing</h3><p>Souls boss hücumları, Hades. Hər dalğa səslə, köpüklə və üfüqdən özünü bildirir. Reaksiya verməyə həmişə vaxt var.</p></div>
+      <div><h3>Diegetic UI</h3><p>Dead Space, Firewatch. Sayğac yoxdur: gəmi, göyərtə və üstündəki insanlar vəziyyəti özləri göstərir.</p></div>
+      <div><h3>Landmark naviqasiya</h3><p>Breath of the Wild, Outer Wilds. Gördüyün yerə gedə bilərsən. Mayak işıqları və ildırımda görünən siluetlər yol göstərir.</p></div>
+    </div>
+    <p style="margin-top:28px"><b class="k">Prinsip:</b> MVP vertical slice-dır. Kiçik, amma tam və cilalanmış bir gecə. Çox sistemin pis versiyası onu əvəz etmir.</p>
+    <p class="dim" style="font-size:15px">Sonraya: artan riskli gündüz–gecə dövrü (Don't Starve, Dredge), bilik ilə irəliləmə (Outer Wilds), push-your-luck yük (Darkest Dungeon).</p>
+  </div>
+</section>
+
+<section class="band gut">
+  <div class="wrap open">
+    <div><div class="kicker">Hələ açıq suallar</div><h3>Qərar verilməyənlər</h3>
+      <ul><li>Gündüz nə qədər oynanılır?</li><li>Hekayə necə danışılır: söhbətlə, əşyalarla, yoxsa yerlərlə?</li><li>Mayakda nə yaxşılaşdırılır?</li><li>Arxipelaq nə qədər böyük olmalıdır?</li></ul></div>
+    <div><div class="kicker">Bilərəkdən yoxdur</div><h3>Kəsilənlər</h3>
+      <ul><li>Ani ölüm və can sayğacı</li><li>Dəqiq bucaq fizikası, külək və sürüşmə ilə mübarizə</li><li>Qəhrəman fantaziyası</li><li>Yarış və ayrıca zen rejimi</li><li>Balıqçılıq ayrıca iqtisadiyyat və ya minioyun kimi</li></ul></div>
+  </div>
+</section>
+
+<section class="band gut proto" id="novbeti">
+  <div class="wrap">
+    <div class="kicker" style="color:#04140f">Növbəti addım</div>
+    <h2>Bir ada, bir gecə</h2>
+    <div class="grid">
+      <div><b>Ev adası və 1 sığınacaq</b>Aralarında bir açıq su keçidi var.</div>
+      <div><b>Bir batan qayıq</b>Yalnız ildırım çaxanda görünür.</div>
+      <div><b>Dayan və götür</b>Suda üç nəfər, dalğaya iki nəfərlik vaxt.</div>
+      <div><b>Görünən dalğa</b>Səs, köpük xətti və istiqamət. Səhv dönsən, yük və ya insan itirirsən.</div>
+      <div><b>Sübhə qədər</b>Saat var, can sayğacı yoxdur. Uğursuzluq yumşaqdır.</div>
+    </div>
+    <p class="q">Yoxlama sualı: bu gecə gərgin idimi və qərarlarının çəkisini hiss etdinmi?</p>
+  </div>
+</section>
+
+<footer>Kadrlar oyunun hazırkı render-indən çəkilib. Arxipelaq sxemi və gündüz paneli çəkilmədir. Bu, dizayn təklifidir, hələ playtest olunmayıb.</footer>
+</body>
+</html>

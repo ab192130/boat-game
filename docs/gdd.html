@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighthouse Nights GDD</title>
+<meta name="claude:search" content="Game design document for Lighthouse Nights, an atmospheric open-world boat game about a lighthouse boatkeeper rescuing people on stormy nights in an archipelago. Sections cover overview, player experience, tone, pillars, design rules, loops, controls, mechanics, world, narrative, art and audio, scope and roadmap, technical baseline and open questions. Long-form document with a sticky contents list and a storm render at the top.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,700..900&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#071116;--panel:#0d1d23;--line:#1e3a42;--ink:#e8f0ef;--dim:#9fb5b4;--sea:#46b8ad;--lamp:#ffd27a;--fire:#e8553a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(40px,6vw,68px);font-weight:900;font-stretch:80%}
+h2{font-size:clamp(26px,3vw,34px);font-weight:900;font-stretch:85%;margin:64px 0 18px;padding-top:22px;border-top:1px solid var(--line)}
+h2 span{color:var(--sea);margin-right:10px}
+h3{font-size:20px;font-weight:700;font-stretch:90%;margin:30px 0 10px;color:var(--lamp)}
+p,li{max-width:70ch}
+p{margin:0 0 14px}
+ul,ol{padding-left:22px;margin:0 0 16px}
+li{margin-bottom:6px}
+b{color:#fff}
+code{font-size:.88em;background:var(--panel);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+.top{position:relative;min-height:min(62vh,520px);display:grid;align-items:end;background:#05090c url(concept/storm.jpg) 62% 40%/cover;isolation:isolate}
+.top::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#07111600 25%,#071116e6 78%,#071116)}
+.top .in{max-width:1240px;margin:0 auto;width:100%;padding:0 max(5vw,16px) 40px}
+.meta{color:var(--dim);font-size:15px;margin-top:14px}
+.meta b{color:var(--lamp)}
+.tag{font-family:Archivo,sans-serif;font-stretch:90%;font-weight:700;font-size:clamp(20px,2.4vw,26px);margin-top:12px}
+.layout{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px) 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px}
+nav.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:40px 0 20px}
+nav.toc a{display:block;color:var(--dim);text-decoration:none;font-size:15px;padding:6px 10px;border-radius:6px}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);background:var(--panel);outline:none}
+nav.toc a:focus-visible{box-shadow:0 0 0 2px var(--sea)}
+@media(max-width:900px){.layout{grid-template-columns:1fr;gap:0}nav.toc{position:static;max-height:none;display:flex;gap:4px;overflow-x:auto;padding:16px 0;border-bottom:1px solid var(--line)}nav.toc a{flex:none;min-height:44px;display:flex;align-items:center}}
+.scroll{overflow-x:auto;margin:0 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:Archivo,sans-serif;font-stretch:90%;font-weight:700;color:var(--dim)}
+td:first-child{font-weight:600;color:#fff;white-space:nowrap}
+.kv td:first-child{width:28%;white-space:normal}
+.quote{font-family:Archivo,sans-serif;font-stretch:85%;font-weight:900;font-size:clamp(24px,3vw,34px);line-height:1.15;color:var(--lamp);margin:8px 0 18px;max-width:26ch}
+.pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:22px;margin:8px 0 10px}
+.pillars div{border-top:3px solid var(--sea);padding-top:12px}
+.pillars b{display:block;font-family:Archivo,sans-serif;font-stretch:90%;font-size:19px;margin-bottom:6px}
+.pillars p{font-size:16px;color:var(--dim)}
+.note{background:var(--panel);border-left:3px solid var(--fire);padding:12px 16px;border-radius:0 8px 8px 0;font-size:15.5px;color:var(--dim)}
+.note b{color:var(--ink)}
+.in-out{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+.in-out h3{margin-top:6px}
+.road{list-style:none;padding:0;counter-reset:r}
+.road li{counter-increment:r;position:relative;padding:10px 0 10px 46px;border-bottom:1px solid var(--line);max-width:none}
+.road li::before{content:counter(r);position:absolute;left:0;top:8px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--sea);font-family:Archivo,sans-serif;font-weight:900}
+.road li:first-child::before{background:var(--sea);color:#04140f}
+footer{color:var(--dim);font-size:14px;margin-top:60px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <h1>Lighthouse Nights</h1>
+    <p class="tag">You are not a hero. You are the one who goes out.</p>
+    <p class="meta">Game Design Document · <b>version 0.1</b> · 13 December 2026 · project Storm Crossing<br>Status: concept. Nothing in this document has been playtested.</p>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <a href="#overview">1. Overview</a><a href="#experience">2. Player experience</a><a href="#identity">3. Identity and tone</a><a href="#pillars">4. Pillars</a><a href="#rules">5. Design rules</a><a href="#loops">6. Game loops</a><a href="#controls">7. Controls</a><a href="#mechanics">8. Mechanics</a><a href="#world">9. World</a><a href="#narrative">10. Narrative</a><a href="#art">11. Art and audio</a><a href="#scope">12. Scope</a><a href="#tech">13. Technical baseline</a><a href="#open">14. Open questions</a><a href="#refs">15. References</a>
+</nav>
+
+<main>
+<h2 id="overview"><span>1</span>Overview</h2>
+<div class="scroll"><table class="kv"><tbody>
+<tr><td>Working title</td><td>Lighthouse Nights (project: Storm Crossing)</td></tr>
+<tr><td>Genre</td><td>Atmospheric open-world boat adventure, with extraction-style night runs</td></tr>
+<tr><td>Platform</td><td>Web browser (WebGL 2). Desktop with keyboard and mouse; mobile with touch</td></tr>
+<tr><td>Perspective</td><td>Third person, chase camera behind the boat</td></tr>
+<tr><td>Session</td><td>One night takes 6 to 8 minutes. A play session is a few days and nights</td></tr>
+<tr><td>Players</td><td>Single player</td></tr>
+<tr><td>Audience</td><td>Players of atmospheric, decision-driven games (Dredge, Firewatch, Sunless Sea, Outer Wilds) who want tension without twitch skill</td></tr>
+</tbody></table></div>
+<p><b>High concept.</b> You are the boatkeeper of a lighthouse in a stormy archipelago. By day the home waters are calm. At night the storm comes in from the far sea, and somewhere out there people are drowning. You go out, take who you can, and try to be home before dawn.</p>
+<h3>Unique selling points</h3>
+<ul>
+<li>A sea that is the opponent: a high-quality real-time storm ocean, rogue waves and lightning in the browser.</li>
+<li>Lightning as a rule, not decoration: in the dark the world exists only in the instant of a flash.</li>
+<li>Rescue as a moral weight: little room, little time, and you cannot save everyone.</li>
+<li>Difficulty from decisions, never from steering skill.</li>
+</ul>
+
+<h2 id="experience"><span>2</span>Player experience</h2>
+<p>What the player should feel, in order of importance:</p>
+<ol>
+<li><b>Dread.</b> The dark, the sound of the sea, the next wave somewhere out there.</li>
+<li><b>The weight of choices.</b> One more person, or turn now? Go out tonight, or stay?</li>
+<li><b>Relief.</b> The lee of an island, the beam of the home lighthouse, dawn.</li>
+<li><b>Discovery.</b> A silhouette in a flash of lightning that was not there before.</li>
+</ol>
+<p>The game never tries to make the player feel powerful.</p>
+
+<h2 id="identity"><span>3</span>Identity and tone</h2>
+<p class="quote">A keeper, not a hero.</p>
+<p>You go out because someone has to. You cannot save everyone; the meaning is in trying. The game never calls you a hero, praises you or scores your rescues. If heroism is felt, it comes from the player's own choices.</p>
+<p><b>Moral weight.</b> Every night asks what to take (cargo or a person), when to stop, and whether to go out at all. Not every person you rescue is a good one.</p>
+<p><b>Tone: melancholic.</b> Fear comes from the sea; sadness comes from what is lost. The game is quiet, not grim: warm cabin light, people talking in the lee of an island, the first grey of dawn.</p>
+
+<h2 id="pillars"><span>4</span>Design pillars</h2>
+<div class="pillars">
+<div><b>Read the wave</b><p>Rogue waves announce themselves early through sound, foam and the horizon. Meeting a wave is easy; what it costs to stop and meet it is the decision.</p></div>
+<div><b>Lightning reveals</b><p>In the dark, islands, rocks, wrecks and people are visible only when lightning flashes. The player navigates by what they saw a moment ago.</p></div>
+<div><b>What you carry matters</b><p>People and cargo make the boat heavier and slower to turn. Taking more and getting home safe pull against each other.</p></div>
+</div>
+
+<h2 id="rules"><span>5</span>Design rules</h2>
+<p>These apply to every feature. A feature that breaks one is cut or redesigned.</p>
+<ul>
+<li><b>Decision, not skill.</b> Steering the boat is never the source of difficulty: no station keeping, no precise manoeuvres, no timing minigames. Every mechanic is checked with one question: does it ask for a decision or for skill?</li>
+<li><b>Every threat is telegraphed.</b> The player always has time to react and always knows what the safe action is.</li>
+<li><b>Every consequence is visible.</b> Loss shows on the boat, on deck and in sound. Nothing important happens only inside a number.</li>
+<li><b>No instant death, no hit points.</b> Loss is gradual and comes from a chain of mistakes.</li>
+<li><b>Simple rules, grounded presentation.</b> Few rule states, shown in the world. No arcade lives, no simulator subsystems.</li>
+<li><b>Stakes are what the player cares about.</b> People, cargo, and the time left before dawn.</li>
+</ul>
+
+<h2 id="loops"><span>6</span>Game loops</h2>
+<p><b>Moment (about 30 seconds).</b> A flash shows a flare in the east. You turn towards it, the roar of a wave rises on your right, you decide whether to cross open water now or wait in the lee of an island.</p>
+<p><b>Night (6 to 8 minutes).</b> Leave the lighthouse at dusk. Find people and wrecks by lightning and flares. Rescue and salvage, hide in shelters, cross open water. Return before dawn with what you have left.</p>
+<p><b>Day.</b> Calm home waters. Repair, fish, learn the zones in daylight, talk to the people you brought home. In the evening the storm shows on the horizon: go out tonight or not?</p>
+<p><b>Meta.</b> The people you rescue stay at the lighthouse and tell their stories. Each night you can improve one thing. Slowly the archipelago and its mystery open up.</p>
+
+<h2 id="controls"><span>7</span>Controls</h2>
+<div class="scroll"><table><thead><tr><th>Action</th><th>Keyboard</th><th>Touch</th></tr></thead><tbody>
+<tr><td>Throttle and reverse</td><td>W / S</td><td>Joystick</td></tr>
+<tr><td>Steer</td><td>A / D</td><td>Joystick</td></tr>
+<tr><td>Stop and hold</td><td>One key, to be assigned</td><td>One button</td></tr>
+<tr><td>Camera</td><td>Mouse drag, wheel</td><td>Drag, pinch</td></tr>
+</tbody></table></div>
+<p>Controls exist in the current build except stop and hold. The boat responds quickly and predictably; it never fights the player.</p>
+
+<h2 id="mechanics"><span>8</span>Mechanics</h2>
+<h3>8.1 The boat</h3>
+<p>The boat handles simply and forgivingly. Load is the only factor that changes handling: every person and crate makes it slower to accelerate and slower to turn.</p>
+<p>The boat's condition is shown, not counted: a creaking hull, water washing over the deck, cabin lights that flicker. A badly beaten boat is slower and heavier. Sinking requires a chain of bad waves, never a single one.</p>
+
+<h3>8.2 Rogue waves</h3>
+<ul>
+<li><b>Telegraph.</b> A rising roar from one direction, a white foam line on the horizon, then a direction cue on screen. Lead time is long enough to react from a stop (tuned in playtest).</li>
+<li><b>Safe action.</b> Turn the bow or stern into the wave and keep moving. This is always easy.</li>
+<li><b>Caught side-on or stopped.</b> The wave washes over the deck: a crate or a person goes overboard, and the boat loses time and speed. The player sees who and what was lost.</li>
+</ul>
+
+<h3>8.3 Lightning and navigation</h3>
+<ul>
+<li>Lightning lights the whole scene for about a second: islands, rocks, wrecks, people in the water, the next wave.</li>
+<li>Flares fired by people in distress keep burning for a while, so a target seen in a flash can be found again.</li>
+<li>Each lighthouse has its own beam rhythm. The home lighthouse is always visible and always leads home.</li>
+<li>Little HUD and no minimap during the night.</li>
+</ul>
+
+<h3>8.4 Rescue: stop and take</h3>
+<ol>
+<li><b>Approach.</b> Getting close to a person is easy.</li>
+<li><b>Stop.</b> One input stops the boat and holds it in place automatically. While stopped, the boat cannot steer or turn to a wave.</li>
+<li><b>Take.</b> Each person needs a few seconds to climb aboard. Room on deck is limited (MVP: 4 people).</li>
+<li><b>Decide.</b> If a wave is telegraphed while you are stopped, you can feel roughly how much time is left. Three in the water and time for two: take two and turn, or gamble on the third.</li>
+</ol>
+<p>People left in the water drift. After the wave you may find them again, or you may not.</p>
+
+<h3>8.5 Salvage</h3>
+<p>Crates float near wrecks and are taken the same way as people: stop, wait, take. Cargo pays for repairs and improvements. It competes with people for room on deck.</p>
+
+<h3>8.6 Shelter</h3>
+<p>The lee side of an island is calm: no rogue waves reach it. Shelters are where the player rests, waits for a wave to pass, and decides on the next crossing. Open water between shelters is where the danger is.</p>
+
+<h3>8.7 Dawn and failure</h3>
+<ul>
+<li><b>The clock is dawn.</b> The sky slowly greys. There is no timer on screen.</li>
+<li><b>Caught at sea by dawn.</b> The storm throws the boat ashore. The boat is damaged and some of the people on deck are lost.</li>
+<li><b>Sinking.</b> The night ends. The keeper survives; the people on deck do not.</li>
+<li><b>The game always continues.</b> There is no restart and no reset of progress.</li>
+</ul>
+
+<h3>8.8 Storm model</h3>
+<p>The storm has two axes. <b>Time of day sets its strength; place sets its character.</b> Every zone exists day and night: by day it is a weak version of itself, by night the full one.</p>
+<div class="scroll"><table><thead><tr><th>Zone</th><th>Day</th><th>Night</th></tr></thead><tbody>
+<tr><td>Home waters</td><td>Calm</td><td>Storm, with shelters nearby</td></tr>
+<tr><td>Fog bank</td><td>Light haze</td><td>No lightning visible; only sound and lighthouse beams</td></tr>
+<tr><td>Lightning field</td><td>Distant thunder</td><td>Constant flashes show everything; the biggest waves</td></tr>
+<tr><td>Wave channel</td><td>Long, gentle swell</td><td>A corridor of rogue waves between two islands</td></tr>
+<tr><td>Far waters</td><td>Never calm</td><td>The strongest storm</td></tr>
+<tr><td>The eye</td><td>A calm spot inside the far waters</td><td>Still calm</td></tr>
+</tbody></table></div>
+<p>Days are for learning the zones safely; nights are for using that knowledge.</p>
+
+<h3>8.9 Fishing (day)</h3>
+<p>A short, simple day activity. It is never a minigame and never an economy of its own. It gives money for fuel and repairs, hints about where tonight's storm will be weaker, and odd objects that lead into the mystery.</p>
+
+<h3>8.10 The lighthouse and harbours</h3>
+<p>The home lighthouse is the hub: repair, one improvement per night, and the people you rescued live there. Smaller harbours on other islands are added later: bring a rescued person home, buy fuel, hear a new story.</p>
+<p>The list of improvements is not designed yet (see Open questions).</p>
+
+<h2 id="world"><span>9</span>World</h2>
+<p>An open archipelago around the home lighthouse, with no fixed routes. Geography carries the rules:</p>
+<ul>
+<li><b>Islands are shelter</b> (8.6).</li>
+<li><b>Lighthouses are landmarks</b> (8.3).</li>
+<li><b>Distance means danger and mystery.</b> The farther from home, the stronger the storm. Wrecks and ruins lie far out.</li>
+</ul>
+<p>Below the surface live whales, jellyfish and the ruins of something old. Lightning and the boat's own lights sometimes show them.</p>
+
+<h2 id="narrative"><span>10</span>Narrative and mystery</h2>
+<p>Home waters calm down every day. The far sea never does. Every night its storm comes towards the archipelago. Somewhere inside the far waters is the eye: a place that is always calm.</p>
+<p>The story is told through the people you rescue, the objects you find and the places you reach. There are no cutscenes and no quest log. The reward is understanding, not loot.</p>
+<p class="note"><b>Not written yet.</b> The story itself is still open.</p>
+
+<h2 id="art"><span>11</span>Art and audio direction</h2>
+<p><b>Visual.</b> Realistic, painterly storm at night: deep teal sea, white foam, black sky. The only warm colours are human: the red hull, amber cabin windows, lanterns, flares, the lighthouse beam. Lightning turns the whole scene white for an instant. Day is pale and quiet, in the same palette.</p>
+<p><b>Audio.</b> Audio carries the threat. Every wave is heard before it is seen; direction must be readable on headphones and on phone speakers. Thunder follows lightning with a delay that tells distance. People on deck can be heard. Music is sparse and used for relief, not for action.</p>
+<p><b>UI.</b> Diegetic first: the state of the boat, the deck and the people is shown in the world. On-screen UI is limited to the wave direction cue, interaction prompts, and menus in the lighthouse.</p>
+
+<h2 id="scope"><span>12</span>Scope</h2>
+<h3>12.1 MVP: one night (vertical slice)</h3>
+<div class="in-out">
+<div><h3>In</h3><ul>
+<li>The existing night storm scene, one zone.</li>
+<li>A home island with a lighthouse and one shelter island, with one open-water crossing between them.</li>
+<li>One wreck with three people in the water and a few crates, revealed by lightning and a flare.</li>
+<li>Stop and take, room for 4 on deck, load affecting handling.</li>
+<li>Telegraphed rogue waves with visible consequences.</li>
+<li>Dawn as the clock; soft failure.</li>
+</ul></div>
+<div><h3>Out</h3><ul>
+<li>Day scene and fishing</li><li>Lighthouse hub and improvements</li><li>Harbours and other zones</li><li>Story</li><li>Menus</li>
+</ul></div>
+</div>
+<p class="quote" style="font-size:clamp(20px,2.4vw,26px);max-width:40ch">Success question: was this night tense, and did your decisions feel heavy?</p>
+<p>The MVP deliberately has no meta loop, so it is not asked to make players come back; it is asked to make one night matter.</p>
+
+<h3>12.2 Roadmap</h3>
+<p>Each step must be playable on its own.</p>
+<ol class="road">
+<li><b>One night (MVP)</b></li>
+<li><b>Load and a second zone</b></li>
+<li><b>Lighthouse hub:</b> people stay, one improvement per night, first story fragments</li>
+<li><b>Day:</b> calm sea, day lighting, fishing, the evening decision</li>
+<li><b>Archipelago:</b> more islands, harbours, far zones, ruins and the mystery</li>
+</ol>
+
+<h3>12.3 Cut</h3>
+<p>Racing, a separate zen mode, fishing as an economy or minigame, hit-point counters, simulator subsystems (leaks, pumps, rudder damage), wind and drift as a steering challenge, hero fantasy.</p>
+
+<h2 id="tech"><span>13</span>Technical baseline</h2>
+<p>The game is built on a fork of Storm Passage (upstream: heldeneye/storm-passage): Three.js, WebGL 2, Vite, TypeScript.</p>
+<div class="scroll"><table><thead><tr><th>Exists</th><th>Location</th></tr></thead><tbody>
+<tr><td>Ocean wave spectrum, wake, rogue waves</td><td><code>src/ocean/</code></td></tr>
+<tr><td>Boat physics, keyboard and touch controls</td><td><code>src/simulation/vessel.ts</code>, <code>controls.ts</code>, <code>touch.ts</code></td></tr>
+<tr><td>Rain, lightning, spray, audio</td><td><code>src/atmosphere/</code></td></tr>
+<tr><td>Whales, jellyfish, ruins, encounters</td><td><code>src/depth/</code>, <code>src/simulation/encounters.ts</code></td></tr>
+<tr><td>Camera, post-processing, tests</td><td><code>src/simulation/camera.ts</code>, <code>src/render/</code>, <code>test/</code></td></tr>
+</tbody></table></div>
+<h3>Main technical risks</h3>
+<ol>
+<li><b>Shelter.</b> The ocean is the same everywhere; calm water in the lee of an island needs waves that vary by location.</li>
+<li><b>Islands and coastlines.</b> None exist. Terrain, shoreline foam and lighthouses must be added.</li>
+<li><b>Mobile performance</b> with islands, people and more lights on top of the current ocean.</li>
+<li><b>Licence.</b> The upstream repo has no licence file. Terms must be checked before any distribution.</li>
+</ol>
+
+<h2 id="open"><span>14</span>Open questions</h2>
+<ul>
+<li>How long is the day phase: a full playable part, or a short interlude?</li>
+<li>How is the story told in practice: dialogue, objects, places?</li>
+<li>What can be improved at the lighthouse?</li>
+<li>How big is the archipelago at release?</li>
+<li>Key for stop and hold.</li>
+<li>Final title.</li>
+</ul>
+
+<h2 id="refs"><span>15</span>References</h2>
+<p>Lessons, not copies.</p>
+<div class="scroll"><table><thead><tr><th>Game</th><th>Lesson</th></tr></thead><tbody>
+<tr><td>Dredge</td><td>Narrow focus; safe day and dangerous night; atmospheric dread</td></tr>
+<tr><td>Firewatch</td><td>Diegetic interface; a quiet, human tone</td></tr>
+<tr><td>This War of Mine, Papers, Please</td><td>Moral weight in small, constrained choices</td></tr>
+<tr><td>Death Stranding</td><td>The terrain is the opponent; here, the sea</td></tr>
+<tr><td>Sunless Sea, Outer Wilds</td><td>Exploration rewarded with story and understanding</td></tr>
+<tr><td>Extraction games</td><td>Go out, gather, return before you lose it all</td></tr>
+<tr><td>Souls games, Hades</td><td>Every attack is telegraphed</td></tr>
+<tr><td>Breath of the Wild</td><td>If you can see it, you can go there</td></tr>
+</tbody></table></div>
+
+<footer>Source: <code>docs/design-brief.md</code>. Image: in-game render.</footer>
+</main>
+</div>
+</body>
+</html>
