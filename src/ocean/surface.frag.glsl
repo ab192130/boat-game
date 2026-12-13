@@ -101,11 +101,11 @@ void main() {
     // Painterly sea: a hand-picked deep-to-teal ramp lifted on crests and
     // where light shines through thin water, reflecting the toon sky.
     vec3 deepC = mix(mix(vec3(.002,.009,.018), vec3(.03,.05,.08), uDawn), vec3(.0,.07,.19), uDay);
-    vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), vec3(.0,.3,.42), uDay);
+    vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), vec3(.0,.2,.36), uDay);
     float lift = sat(top * .65 + curl * .55 + back * .6);
     scatter = mix(deepC, tealC, smoothstep(.35, .9, lift)) * (1. + uFlash * 1.5);
     // Light glowing through thin crests: the signature stylised-sea band.
-    scatter += uDay * vec3(.03,.4,.4) * smoothstep(.45, .95, top) * (.4 + .6*back);
+    scatter += uDay * vec3(.02,.28,.32) * smoothstep(.45, .95, top) * (.4 + .6*back);
     vec3 skyUp = mix(mix(vec3(.02,.035,.06), vec3(.16,.17,.25), uDawn), vec3(.16,.4,.72), uDay);
     // Painted water reflects a muted sky, not a mirror: keeps the body colour.
     mirror = mix(toonHorizon(refl), skyUp, smoothstep(0., .5, refl.y)) * mix(1., .4, uDay);
@@ -113,7 +113,7 @@ void main() {
     // light clear turquoise; towards the horizon it deepens to blue.
     float nearV = 1. - smoothstep(15., 260., dist);
     float farV = smoothstep(250., 2200., dist);
-    scatter = mix(scatter, scatter * vec3(1.15,1.25,1.1) + uDay * vec3(.03,.12,.1), nearV * uDay);
+    scatter = mix(scatter, scatter * vec3(1.05,1.12,1.08) + uDay * vec3(.0,.04,.06), nearV * uDay);
     scatter = mix(scatter, mix(scatter, vec3(.0,.07,.2), .75), farV * uDay);
     // Shallows: distance to the nearest island's shore.
     float shore = 1e5;
@@ -122,12 +122,16 @@ void main() {
       if (isle.z <= 0.) continue;
       shore = min(shore, length(vWorld.xz - isle.xy) - isle.z * .92);
     }
-    float shelf = 1. - smoothstep(10., 80., shore);
-    float lagoon = 1. - smoothstep(0., 35., shore);
+    // Break the circular shelf with slow noise so it reads as reef and sand
+    // patches, not a ring; fade it gently into the deep blue.
+    float reef = texture2D(uFoam, vWorld.xz * .0021).r * .6 + texture2D(uFoam, vWorld.xz * .0063).r * .4;
+    float edge = shore + (reef - .5) * 90.;
+    float shelf = (1. - smoothstep(0., 110., edge)) * .85;
+    float lagoon = 1. - smoothstep(-10., 35., edge);
     // Light rippling over the sand: two crossing sine nets.
     vec2 cp = vWorld.xz * .35 + vec2(uTime * .6, uTime * .4);
     float caustic = pow(sat(sin(cp.x + sin(cp.y * 1.3)) * sin(cp.y + sin(cp.x * 1.1 + uTime))), 3.);
-    vec3 shallowC = mix(vec3(.05,.55,.55), vec3(.35,.88,.75), lagoon) + caustic * lagoon * vec3(.2,.25,.2);
+    vec3 shallowC = mix(vec3(.0,.32,.5), vec3(.05,.55,.66), lagoon) + caustic * lagoon * vec3(.2,.25,.2);
     scatter = mix(scatter, shallowC, shelf * uDay);
     mirror *= 1. - .5 * shelf * uDay;
   }
