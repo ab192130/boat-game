@@ -13,6 +13,7 @@ import {
   Vector3,
   Vector4,
 } from 'three'
+import { TOY_LANTERN } from '../boat/toyBoat.ts'
 import skyUrl from '../textures/sky.jpg'
 import sprayUrl from '../textures/spray.jpg'
 import foamUrl from '../textures/foam.jpg'
@@ -104,13 +105,15 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
 export type World = ReturnType<typeof worldUniforms>
 
 export function placeLights(w: World, boat: Vessel) {
+  const toy = w.uToon.value > 0.5
   w.uHull.value.copy(boat.position)
   w.uAxis.value.set(Math.cos(boat.heading), Math.sin(boat.heading), boat.speed, boat.impact)
   boat.local(w.uStern.value, 0, 0.93, 6.34)
   boat.local(w.uDeckL.value, -1.36, 2.62, 4.54)
   boat.local(w.uDeckR.value, 1.36, 2.62, 4.54)
   boat.local(w.uCabin.value, 0, 3.04, -0.71)
-  boat.local(w.uSearch.value, 0, 4.501, -2.405)
+  if (toy) boat.local(w.uSearch.value, TOY_LANTERN.x, TOY_LANTERN.y, TOY_LANTERN.z)
+  else boat.local(w.uSearch.value, 0, 4.501, -2.405)
   w.uForward.value.set(0, -0.227, -1).normalize().applyQuaternion(boat.attitude)
 }
 

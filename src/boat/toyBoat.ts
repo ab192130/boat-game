@@ -1,4 +1,18 @@
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector3 } from 'three'
+import {
+  BackSide,
+  Box3,
+  DoubleSide,
+  FrontSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  Texture,
+  Vector3,
+} from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Vessel } from '../simulation/vessel.ts'
@@ -14,6 +28,11 @@ const deckWood: Finish = [0xa98058, 1, 0]
 const tyre: Finish = [0x222428, 0, 0]
 const rope: Finish = [0x9a7a52, 0, 0]
 const glass: Finish = [0x5f7f96, 0, 0]
+
+// Where the toy's lantern sits, in boat space. The searchlight shines from
+// here in the toon style; set once the model has loaded and its cabin roof
+// has been found.
+export const TOY_LANTERN = new Vector3(0, 3.95, -1.6)
 
 // The toy tug's hull, from the blueprint: short and fat (beam ~0.4 of the
 // length), a pointed bow whose sheer sweeps up, a blunt rounded stern, and a
@@ -232,12 +251,52 @@ export function makeToyBoat(world: World) {
     }
     group.remove(built)
     group.add(model)
+    seatLantern(model)
   })
+  // A small wooden lantern on the front of the cabin roof: dark post and
+  // cap, warm glass. It is where the searchlight comes from on the toy.
+  const lantern = new Group()
+  const lanternWood = new Yard()
+  lanternWood.rod([0, 0, 0], [0, 0.22, 0], 0.09, darkWood, 0.09, 10)
+  lanternWood.rod([0, 0.52, 0], [0, 0.6, 0], 0.2, darkWood, 0.05, 12)
+  lantern.add(new Mesh(lanternWood.finish(), toon()))
+  const lanternGlass = new Mesh(new SphereGeometry(0.17, 14, 10), new MeshBasicMaterial({ color: 0xffc46a }))
+  lanternGlass.position.y = 0.37
+  lanternGlass.scale.set(1, 1.15, 1)
+  lantern.add(lanternGlass)
+  lantern.scale.setScalar(1.6)
+  lantern.position.copy(TOY_LANTERN).setY(TOY_LANTERN.y - 0.6)
+  group.add(lantern)
+  // Find the model's cabin roof: cast straight down along the centre line
+  // and take the most forward point still at roof height.
+  function seatLantern(model: Group) {
+    group.updateMatrixWorld(true)
+    const ray = new Raycaster()
+    const down = new Vector3(0, -1, 0)
+    const hits: Vector3[] = []
+    for (let z = TOY_BOW + 1; z < TOY_STERN - 1; z += 0.1) {
+      ray.set(group.localToWorld(new Vector3(0, 20, z)), down)
+      const hit = ray.intersectObject(model, true)[0]
+      if (hit) hits.push(group.worldToLocal(hit.point.clone()))
+    }
+    // The roof: the highest broad surface, below the funnel's rim (the
+    // funnel is narrow, so it shows up as a short run of very high hits).
+    hits.sort((a, b) => b.y - a.y)
+    const roofY = hits.find((p, i) => i > 8 && hits[i - 8].y - p.y < 0.05)?.y
+    if (roofY === undefined) return
+    const roof = hits.filter((p) => Math.abs(p.y - roofY) < 0.08)
+    const front = roof.reduce((a, b) => (b.z < a.z ? b : a))
+    TOY_LANTERN.set(0, roofY + 0.6, front.z + 0.45)
+    lantern.position.set(0, roofY, front.z + 0.45)
+  }
   return {
     group,
     update(vessel: Vessel) {
       group.position.copy(vessel.position)
       group.quaternion.copy(vessel.attitude)
+      // Lit at night, plain amber glass by day.
+      const day = Math.min(1, Math.max(0, (world.uDay.value - 0.05) / 0.45))
+      lanternGlass.material.color.setRGB(1 - 0.35 * day, 0.77 - 0.3 * day, 0.42 - 0.22 * day)
     },
   }
 }
