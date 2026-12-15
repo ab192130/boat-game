@@ -8,8 +8,15 @@ export class Weather {
   // Cloud cover on its own: 0 clear sky, 1 full overcast. The wind only
   // sets how fast the clouds move.
   clouds = 0
-  // Hour of the day (0-24) when set by hand; otherwise the night clock runs it.
-  hour: number | null = null
+  // The world clock: hour of the day, 0-24. It runs on its own (see advance)
+  // and everything that depends on the time of day reads it.
+  hour = 10
+  // Game hours per real minute (0 stops the clock).
+  rate = 1
+
+  advance(seconds: number) {
+    this.hour = (this.hour + (seconds / 60) * this.rate + 24) % 24
+  }
 
   // How fair the weather is: 1 a calm clear day, 0 the full storm. The
   // existing systems (sea, encounters, lightning, sky) read this value.

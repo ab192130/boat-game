@@ -1,16 +1,14 @@
 import type { Lightning } from './atmosphere/lightning.ts'
 import type { Chase } from './simulation/camera.ts'
 import type { Weather } from './atmosphere/weather.ts'
-import type { Night } from './simulation/night.ts'
 import type { Vessel } from './simulation/vessel.ts'
 import type { Archipelago } from './world/archipelago.ts'
 import type { World } from './render/world.ts'
 
-// Development panel: set the time of night, jump around the map, force
-// lightning and fill the deck. Opens with the ` key in development builds,
+// Development panel: set the clock and weather, jump around the map, force
+// lightning. Opens with the Debug button, ` or F2,
 // or in any build with ?debug in the address.
 export function debugPanel(game: {
-  night: Night
   vessel: Vessel
   storm: Lightning
   weather: Weather
@@ -21,7 +19,7 @@ export function debugPanel(game: {
 }) {
   // Experimental project: the panel ships in every build. Its open/closed
   // state is remembered; ?debug forces it open.
-  const { night, vessel, storm, weather, archipelago, start, world, camera } = game
+  const { vessel, storm, weather, archipelago, start, world, camera } = game
   const panel = document.createElement('div')
   panel.id = 'debug'
   const SHOWN = 'boat-game.debug'
@@ -39,10 +37,9 @@ export function debugPanel(game: {
   panel.innerHTML = `
     <header><b>Debug</b> <small>\` or F2</small></header>
     <b>World</b>
-    <label>Night <input id="dbg-time" type="range" min="0" max="1" step="0.005"> <span id="dbg-clock"></span></label>
     <label>Clock speed <select id="dbg-rate">
-      <option value="0">frozen</option><option value="1" selected>1×</option>
-      <option value="4">4×</option><option value="16">16×</option></select></label>
+      <option value="0">frozen</option><option value="1" selected>1 h/min</option>
+      <option value="6">6 h/min</option><option value="60">1 h/s</option></select></label>
     <label>Style <select id="dbg-style">
       <option value="0">realistic</option><option value="1">toon (sky)</option></select></label>
     <label>Time <input id="dbg-hour" type="range" min="0" max="24" step="0.05" value="19"> <span></span></label>
@@ -74,8 +71,6 @@ export function debugPanel(game: {
     <div id="dbg-jumps"></div>
     <div>
       <button data-act="bolt">Lightning</button>
-      <button data-act="fill">Fill deck</button>
-      <button data-act="empty">Empty deck</button>
     </div>
     <pre id="dbg-read"></pre>`
   // Fold each <b>heading</b> and the rows under it into a collapsible
@@ -128,13 +123,10 @@ export function debugPanel(game: {
     #debug pre { margin: 0; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; }`
   document.head.append(css)
 
-  const time = panel.querySelector<HTMLInputElement>('#dbg-time')!
   const style = panel.querySelector<HTMLSelectElement>('#dbg-style')!
   const params = new URLSearchParams(location.search)
   if (params.has('toon')) world.uToon.value = 1
   if (params.has('realistic')) world.uToon.value = 0
-  // ?t=0.8 starts the night at that point (0 dusk, 1 dawn).
-  if (params.has('t')) night.clock = Number(params.get('t')) * night.rules.length
   style.value = String(world.uToon.value)
   style.addEventListener('change', () => (world.uToon.value = Number(style.value)))
   // Wind: 0 calm, 1 full storm. ?wind=0.3 sets it; the old ?day=1 means calm.
@@ -146,7 +138,7 @@ export function debugPanel(game: {
     weather.hour = 8.5
   }
   if (params.has('clouds')) weather.clouds = Number(params.get('clouds'))
-  // ?hold: start with the boat held still (as when taking people aboard).
+  // ?hold: start with the boat held still.
   // Camera trial: ?view=tilt,range (e.g. 0.5,1.6) for a higher toy-world view.
   const ctilt = panel.querySelector<HTMLInputElement>('#dbg-ctilt')!
   const crange = panel.querySelector<HTMLInputElement>('#dbg-crange')!
@@ -170,8 +162,8 @@ export function debugPanel(game: {
     vessel.throttle = 0
   }
   if (params.has('hour')) weather.hour = Number(params.get('hour'))
-  // Clouds and time of day: moving the Time slider takes the clock over from
-  // the night mission.
+  // ?hour=… sets the world clock; ?hour=…&frozen also stops it there.
+  if (params.has('frozen')) weather.rate = 0
   const clouds = panel.querySelector<HTMLInputElement>('#dbg-clouds')!
   const cloudsLabel = clouds.nextElementSibling!
   clouds.value = String(weather.clouds)
@@ -207,7 +199,7 @@ export function debugPanel(game: {
     const m = Math.round(h * 60) % 1440
     hourLabel.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   }
-  if (weather.hour !== null) hour.value = String(weather.hour)
+  hour.value = String(weather.hour)
   showHour(Number(hour.value))
   hour.addEventListener('input', () => {
     weather.hour = Number(hour.value)
@@ -233,17 +225,14 @@ export function debugPanel(game: {
       show()
     })
   }
-  const clock = panel.querySelector('#dbg-clock')!
   const read = panel.querySelector('#dbg-read')!
-  time.addEventListener('input', () => (night.clock = Number(time.value) * night.rules.length))
-  panel.querySelector<HTMLSelectElement>('#dbg-rate')!.addEventListener('change', (e) => {
-    night.rate = Number((e.target as HTMLSelectElement).value)
-  })
+  const rate = panel.querySelector<HTMLSelectElement>('#dbg-rate')!
+  rate.value = String(weather.rate)
+  rate.addEventListener('change', () => (weather.rate = Number(rate.value)))
 
   const home = archipelago.isles[0]
   const jumps: [string, number, number][] = [
     ['Start', start.x, start.z],
-    ...night.sites.map((s, i): [string, number, number] => [`Wreck ${i + 1}`, s.x, s.z + 30]),
     ...archipelago.isles.slice(1).map((s, i): [string, number, number] => [`Shelter ${i + 1}`, s.x + s.radius * 2, s.z]),
     ['Open sea', (home.x + archipelago.isles[1].x) / 2 + 200, (home.z + archipelago.isles[1].z) / 2],
   ]
@@ -274,10 +263,6 @@ export function debugPanel(game: {
   panel.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).dataset.act
     if (act === 'bolt') storm.strikeNow()
-    if (act === 'fill') {
-      for (const t of night.targets) if (t.fate === 'water' && night.free > 0) t.fate = 'deck'
-    }
-    if (act === 'empty') for (const t of night.targets) if (t.fate === 'deck') t.fate = 'water'
   })
   // Keep the panel's buttons from stealing game keys.
   panel.addEventListener('keydown', (e) => e.stopPropagation())
@@ -288,17 +273,15 @@ export function debugPanel(game: {
     }
   })
 
-  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
   return () => {
     if (panel.hidden) return
-    if (document.activeElement !== time) time.value = String(night.time)
-    clock.textContent = mmss(night.clock)
+    if (document.activeElement !== hour) {
+      hour.value = String(weather.hour)
+      showHour(weather.hour)
+    }
     const p = vessel.position
-    const flares = night.sites.map((_, i) => `flare ${i + 1}: ${mmss(night.flareLeft(i))}`).join('  ')
     read.textContent =
-      `${night.state}  ${mmss(night.clock)} / ${mmss(night.rules.length)}\n${flares}\n` +
       `pos ${p.x.toFixed(0)}, ${p.z.toFixed(0)}  speed ${vessel.speed.toFixed(1)} m/s\n` +
-      `calm ${archipelago.calm(p.x, p.z).toFixed(2)}  hold ${vessel.hold}\n` +
-      `deck ${night.aboard.length}/${night.rules.deck}  lost ${night.targets.filter((t) => t.fate === 'lost').length}`
+      `calm ${archipelago.calm(p.x, p.z).toFixed(2)}  hold ${vessel.hold}`
   }
 }

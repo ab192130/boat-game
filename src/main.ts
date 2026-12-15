@@ -13,12 +13,10 @@ import { loadMaps, placeLights, worldUniforms } from './render/world.ts'
 import { Chase } from './simulation/camera.ts'
 import { Controls, initialEncounters } from './simulation/controls.ts'
 import { Encounters } from './simulation/encounters.ts'
-import { Night, type Result, nightWrecks } from './simulation/night.ts'
 import { Vessel } from './simulation/vessel.ts'
 import { homeWaters } from './world/archipelago.ts'
 import { islandHeight, makeIslands, shoreDistanceTexture, shoreTexture } from './world/island.ts'
 import { loadIslandProps } from './world/props.ts'
-import { makeWreck } from './world/wreck.ts'
 import { debugPanel } from './debug.ts'
 import { Weather } from './atmosphere/weather.ts'
 import { WakeTrail, waveLinesTexture } from './world/wakeTrail.ts'
@@ -41,8 +39,6 @@ function moonDirection(hour: number, out: Vector3) {
   const azimuth = (70 - 140 * p) * (Math.PI / 180)
   return out.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation))
 }
-// The night mission runs 19:00 to 05:00 on that clock.
-const nightHour = (t: number) => (19 + 10 * t) % 24
 const MOON = new Vector3(-0.18, 0.21, -1).normalize()
 const UP = new Vector3(0, 1, 0)
 const moonVec = new Vector3()
@@ -63,55 +59,8 @@ function showError(error: unknown) {
   document.getElementById('retry')!.hidden = false
 }
 
-const prompt = document.getElementById('prompt') as HTMLButtonElement
-const resultPanel = document.getElementById('result')!
-let promptText = ''
-function showPrompt(text: string) {
-  if (text === promptText) return
-  promptText = text
-  prompt.textContent = text
-  prompt.hidden = !text
-}
-
-// The night dial: the moon travels across the arc from dusk to dawn and the
-// sun brightens on the right as first light nears. No numbers.
-const dial = document.getElementById('dial')!
-const dialMoon = document.getElementById('dial-moon')!
-const dialSun = document.getElementById('dial-sun')!
-const dialPast = document.getElementById('dial-past')!
-let dialStep = -1
-function showDial(time: number) {
-  const step = Math.round(time * 400)
-  if (step === dialStep) return
-  dialStep = step
-  const a = Math.PI * time
-  const x = (60 - 54 * Math.cos(a)).toFixed(1),
-    y = (36 - 30 * Math.sin(a)).toFixed(1)
-  dialMoon.setAttribute('cx', x)
-  dialMoon.setAttribute('cy', y)
-  dialPast.setAttribute('d', `M6 36 A54 30 0 0 1 ${x} ${y}`)
-  dialSun.setAttribute('opacity', String(0.25 + 0.75 * Math.max(0, (time - 0.5) / 0.5) ** 1.5))
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-function showResult(r: Result) {
-  const brought =
-    r.people + r.crates === 0
-      ? 'You came back with nobody.'
-      : `You brought back ${[r.people && plural(r.people, 'person', 'people'), r.crates && plural(r.crates, 'crate', 'crates')]
-          .filter(Boolean)
-          .join(' and ')}.`
-  const lost = r.lost ? `${plural(r.lost, 'person was', 'people were')} not found.` : 'Nobody was left in the water.'
-  const title = r.state === 'home' ? 'Home before dawn' : 'Dawn caught you at sea'
-  const how =
-    r.state === 'dawn' ? '<p>The storm threw the boat ashore. One of those on deck went over the side.</p>' : ''
-  resultPanel.innerHTML = `<h2>${title}</h2>${how}<p>${brought}<br>${lost}</p><small>Press Enter or tap to go out again</small>`
-  resultPanel.hidden = false
-}
-
 function reveal() {
   document.getElementById('settings')!.hidden = false
-  dial.hidden = false
   loading.classList.add('ready')
   loading.setAttribute('aria-hidden', 'true')
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) loading.remove()
@@ -138,7 +87,7 @@ async function launch() {
   const vessel = new Vessel()
   const boat = makeBoat(world)
   // The toon style sails the wooden toy tug; the realistic style keeps the
-  // steel boat. Only the boat's own parts swap: people on deck stay.
+  // steel boat.
   const toyBoat = makeToyBoat(world)
   const steelParts = [...boat.group.children]
   const spray = new Spray(world, compact)
@@ -174,26 +123,15 @@ async function launch() {
       bakedSun.copy(world.uSunDir.value)
     })
     .catch((error) => console.warn('Island props failed to load', error))
-  const homeIsle = archipelago.isles[0]
-  const wrecks = nightWrecks()
-  const night = new Night(
-    wrecks.targets,
-    // Back in the lee of the home island, close enough to see the lighthouse.
-    (x, z) => archipelago.calm(x, z) < 0.5 && Math.hypot(x - homeIsle.x, z - homeIsle.z) < homeIsle.radius * 6,
-    (x, z) => archipelago.calm(x, z) > 0.85,
-    wrecks.sites,
-  )
-  const key = matchMedia('(pointer: coarse)').matches ? '' : 'Q · '
   const camera = new Chase()
   const post = new Lens(renderer, world, hdr)
   const controls = new Controls(canvas, camera, sound, storm, events.enabled)
   const scene = new Scene()
-  const wreck = makeWreck(world, night, boat.group)
   const rainfall = rain(world, compact)
   const trail = new WakeTrail(world)
   const ripples = new Ripples(world)
   scene.add(trail.group, ripples.group)
-  scene.add(makeSky(world), ocean.mesh, islands.group, wreck.group, boat.group, toyBoat.group, spray.group, storm.mesh, rainfall)
+  scene.add(makeSky(world), ocean.mesh, islands.group, boat.group, toyBoat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
@@ -209,23 +147,7 @@ async function launch() {
   // Enter the scene already under way. Integrate the actual hull and spray
   // through the preceding trough so there is no burst of particles at startup.
   vessel.position.set(-57, 0, -9.12)
-  // Stop and take aboard. The helm does nothing while the boat holds.
-  const toggleHold = () => {
-    if (night.over || controls.paused) return
-    vessel.hold = !vessel.hold
-  }
-  const again = () => night.over && location.reload()
-  window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-    if (event.code === 'KeyQ') toggleHold()
-    if (event.code === 'Enter') again()
-  })
-  prompt.addEventListener('click', () => {
-    toggleHold()
-    canvas.focus({ preventScroll: true })
-  })
-  resultPanel.addEventListener('click', again)
-  const debug = debugPanel({ night, vessel, storm, weather, archipelago, world, camera, start: { x: -57, z: -9.12 } })
+  const debug = debugPanel({ vessel, storm, weather, archipelago, world, camera, start: { x: -57, z: -9.12 } })
   events.update(0, vessel.position)
   for (let i = 6; i > 0; i--) ocean.sea.update(startTime - 0.6 - i * 0.18, 0.18)
   for (let i = 11; i >= 0; i--) {
@@ -242,7 +164,7 @@ async function launch() {
     // Time of day and weather, every frame (paused too, so debug sliders show):
     // the clock places the sun; the light is the sun's height times the clear
     // sky; the wind alone sets the sea and the clouds' speed.
-    const hour = weather.hour ?? nightHour(night.time)
+    const hour = weather.hour
     sunDirection(hour, world.uSunDir.value)
     // The moon runs the same arc twelve hours behind the sun.
     moonDirection(hour, world.uMoonDir.value)
@@ -280,7 +202,8 @@ async function launch() {
       bakedAt = ms
     }
     if (first || controls.needsDraw) {
-      const dt = controls.paused || night.over ? 0 : delta
+      const dt = controls.paused ? 0 : delta
+      weather.advance(dt)
       const changed = controls.encounters !== events.enabled
       if (first || dt > 0 || changed) {
         time += dt
@@ -296,11 +219,6 @@ async function launch() {
           ocean.sea.update(time, dt)
           vessel.step(dt, ocean.sea, controls.sample())
           archipelago.collide(vessel)
-          night.update(dt, vessel)
-          if (night.over) {
-            vessel.hold = false
-            showResult(night.result())
-          }
         } else {
           // Rebase a paused hull without advancing the clock or helm.
           vessel.followWave(ocean.sea)
@@ -311,24 +229,10 @@ async function launch() {
         toyBoat.group.visible = toy
         for (const part of steelParts) part.visible = !toy
         islands.update(time)
-        wreck.update(time, ocean.sea)
-        showDial(night.time)
         // Toon lookdev: clear daylight has no rain.
         world.uRain.value = weather.rain
         rainfall.visible = weather.rain > 0.001
         debug()
-        // The only prompt at sea: what the stop key will do right here.
-        showPrompt(
-          night.over
-            ? ''
-            : vessel.hold
-              ? night.free <= 0 && !night.boarding
-                ? `Deck full · ${key}Get under way`
-                : `${key}Get under way`
-              : night.canStop(vessel)
-                ? `${key}Stop and take aboard`
-                : '',
-        )
         placeLights(world, vessel)
         ocean.upload(renderer, vessel, time)
         world.uStorm.value = ocean.sea.surge * (1 - ocean.sea.fair)
