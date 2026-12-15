@@ -10,8 +10,10 @@ const zoomSpan = Math.log(farRange / nearRange)
 export class Chase {
   readonly camera = new PerspectiveCamera(44, 1, 0.11, 1900)
   private target = new Vector3()
-  private yaw = 0.623
-  private tilt = 0.093
+  // Straight behind the boat (yaw 0), a little above it, as in a
+  // third-person game.
+  private yaw = 0
+  private tilt = 0.16
   private range = 18.65
   private currentYaw = this.yaw
   private currentTilt = this.tilt
@@ -20,6 +22,10 @@ export class Chase {
   private track = 0
   private height = 0
   private started = false
+  // Seconds since the player last turned the camera; after a while at speed
+  // it swings back behind the boat on its own.
+  private idle = 0
+  private baseFov = 44
   // Debug: extra downward look (rad) and extra distance, for trying a higher
   // three-quarter view like the toy-world reference. 0 keeps the default.
   viewTilt = 0
@@ -27,11 +33,12 @@ export class Chase {
 
   resize(aspect: number) {
     this.camera.aspect = aspect
-    this.camera.fov = clamp(44 + (1.45 - aspect) * 31, 44, 78)
+    this.baseFov = this.camera.fov = clamp(44 + (1.45 - aspect) * 31, 44, 78)
     this.camera.updateProjectionMatrix()
   }
 
   pan(dx: number, dy: number) {
+    this.idle = 0
     this.yaw -= dx * 0.0047
     this.tilt = clamp(this.tilt + dy * 0.0038, -0.179, 1.31)
   }
@@ -50,19 +57,32 @@ export class Chase {
   }
 
   reset() {
-    this.yaw = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI + 0.623
-    this.tilt = 0.093
+    this.yaw = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI
+    this.tilt = 0.16
     this.range = 18.65
   }
 
   update(boat: Vessel, sea: Sea, dt: number) {
     const { camera, target } = this
+    this.idle += dt
+    if (this.idle > 2.5 && Math.abs(boat.speed) > 1) {
+      const behind = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI
+      this.yaw = damp(this.yaw, behind, 0.8, dt)
+    }
     this.currentYaw = damp(this.currentYaw, this.yaw, 19, dt)
     this.currentTilt = damp(this.currentTilt, this.tilt, 18, dt)
     this.currentRange = damp(this.currentRange, this.range, 11, dt)
     this.track = damp(this.track, boat.heading, 4.8, dt)
     const a = this.currentYaw - this.track
-    const d = this.currentRange * this.viewRange * clamp(0.52 / camera.aspect, 1, 1.5)
+    // Turbo: the lens widens and the camera drops back a little, so speed
+    // reads at a glance; eased by the boat's own smoothed boost.
+    const kick = boat.boost
+    const fov = this.baseFov + 14 * kick
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
+    const d = this.currentRange * this.viewRange * clamp(0.52 / camera.aspect, 1, 1.5) * (1 + 0.18 * kick)
     const tilt = Math.min(1.31, this.currentTilt + this.viewTilt)
     const dist = d * Math.cos(tilt)
     const x = boat.position.x + dist * Math.sin(a)
@@ -86,6 +106,12 @@ export class Chase {
     this.started = true
     target.set(boat.position.x, targetY, boat.position.z)
     camera.position.set(x, Math.max(floor, cameraY + this.lift), z)
+    // A light buzz while boosting, like a toy motor at full tilt.
+    if (kick > 0.01) {
+      const t = performance.now() * 0.001
+      camera.position.x += Math.sin(t * 37) * 0.035 * kick
+      camera.position.y += Math.sin(t * 43 + 1.3) * 0.03 * kick
+    }
     camera.lookAt(target)
   }
 }

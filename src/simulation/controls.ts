@@ -15,13 +15,14 @@ export function notify(text: string, duration = 1800) {
 }
 
 const instructions = [
-  'W Accelerate · S Slow down or reverse · A / D Steer',
-  'Drag to look around · Scroll to zoom · R Reset view',
-  'Double-click for free look · Esc Release mouse',
+  'W Accelerate · Shift Turbo · S Slow down or reverse · A / D Steer',
+  'Click to steer the view with the mouse · Esc Release mouse',
+  'Drag also looks around · Scroll to zoom · R Reset view',
   'Space Pause · M Sound · L Lightning',
   'E Rare encounters · F Fullscreen · H Close help',
 ].join('\n')
 const encountersKey = 'storm-passage.encounters'
+const turboParam = new URLSearchParams(location.search).has('turbo')
 
 export function initialEncounters(options: URLSearchParams) {
   const override = options.get('event')
@@ -141,6 +142,8 @@ export class Controls {
       if (
         ![
           'KeyW',
+          'ShiftLeft',
+          'ShiftRight',
           'KeyA',
           'KeyS',
           'KeyD',
@@ -203,11 +206,18 @@ export class Controls {
       }
     })
     window.addEventListener('keyup', (event) => this.keys.delete(event.code))
+    // Mouse look as in third-person games: a click captures the mouse and
+    // moving it turns the camera, no button held. Not while the debug panel
+    // is open, so the mouse stays free for its sliders.
+    const debugOpen = () => document.getElementById('debug')?.hidden === false
     canvas.addEventListener('pointerdown', (e) => {
       wake()
       sound.unlock()
       canvas.focus({ preventScroll: true })
       if (document.pointerLockElement === canvas) return
+      if (e.pointerType === 'mouse' && e.button === 0 && !debugOpen() && canvas.requestPointerLock) {
+        void canvas.requestPointerLock()?.catch(() => {})
+      }
       canvas.setPointerCapture(e.pointerId)
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     })
@@ -242,11 +252,10 @@ export class Controls {
     canvas.addEventListener('pointercancel', release)
     canvas.addEventListener('lostpointercapture', release)
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
-    canvas.addEventListener('dblclick', () => {
-      if (document.pointerLockElement) document.exitPointerLock()
-      else if (canvas.requestPointerLock) void canvas.requestPointerLock()?.catch(resetCamera)
-      else resetCamera()
-    })
+    // Opening the debug panel hands the mouse back.
+    new MutationObserver(() => {
+      if (debugOpen() && document.pointerLockElement) document.exitPointerLock()
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] })
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -278,6 +287,8 @@ export class Controls {
       -1,
       1,
     )
+    // ?turbo holds the turbo on, for screenshots.
+    this.helm.boost = Number(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || turboParam)
     return this.helm
   }
 }

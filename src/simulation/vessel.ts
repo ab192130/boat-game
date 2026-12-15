@@ -5,6 +5,8 @@ import type { Sea } from '../ocean/spectrum.ts'
 export interface Helm {
   thrust: number
   turn: number
+  // Turbo held (0 or 1).
+  boost?: number
 }
 
 // Local frame in metres, bow towards -Z. Stations run from transom to stem.
@@ -37,6 +39,8 @@ export class Vessel {
   heading = 0
   yawRate = 0
   pitch = 0
+  // Turbo, 0 to 1, smoothed: drives the push and every effect that sells it.
+  boost = 0
   roll = 0
   heaveVelocity = 0
   private pitchRate = 0
@@ -66,7 +70,10 @@ export class Vessel {
     const command = this.hold ? 0 : this.autoCruise ? 0.54 : control.thrust
     this.throttle = damp(this.throttle, command, command < this.throttle ? 3.8 : 2.4, dt)
     this.rudder = damp(this.rudder, this.hold ? 0 : control.turn, 4.8, dt)
-    const throttleForce = this.throttle * (this.throttle < 0 ? 3.7 : 6.9)
+    // Turbo: only going ahead; eases in fast and fades out slower.
+    const wantBoost = !this.hold && (control.boost ?? 0) > 0 && this.throttle > 0.2 ? 1 : 0
+    this.boost = damp(this.boost, wantBoost, wantBoost > this.boost ? 4.5 : 1.8, dt)
+    const throttleForce = this.throttle * (this.throttle < 0 ? 3.7 : 6.9) * (1 + 0.9 * this.boost)
     // Running head-on into a wall of water spends forward momentum.
     const entryDrag =
       this.speed > 0 ? 0.47 * smooth(0.18, 0.48, this.pitch) + this.impact * 0.24 * this.bowContact : 0
@@ -131,7 +138,7 @@ export class Vessel {
     const planing = smooth(3, 12, this.speed / speedScale)
     const targetLevel = water - 0.153 + planing * 0.082
     const targetPitch = clamp(
-      Math.atan(-zz / momentZ) * 0.94 + planing * 0.058,
+      Math.atan(-zz / momentZ) * 0.94 + planing * 0.058 + this.boost * 0.05,
       -0.52 - 0.49 * steep,
       0.55 + 0.5 * steep,
     )

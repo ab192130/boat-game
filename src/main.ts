@@ -6,6 +6,7 @@ import { makeSky } from './atmosphere/sky.ts'
 import { Spray } from './atmosphere/spray.ts'
 import { makeBoat } from './boat/boat.ts'
 import { makeToyBoat } from './boat/toyBoat.ts'
+import { Smoke } from './boat/smoke.ts'
 import { Depth } from './depth/depth.ts'
 import { Ocean } from './ocean/grid.ts'
 import { Lens } from './render/post.ts'
@@ -89,6 +90,7 @@ async function launch() {
   // The toon style sails the wooden toy tug; the realistic style keeps the
   // steel boat.
   const toyBoat = makeToyBoat(world)
+  const smoke = new Smoke(world)
   const steelParts = [...boat.group.children]
   const spray = new Spray(world, compact)
   const options = new URLSearchParams(location.search)
@@ -130,7 +132,7 @@ async function launch() {
   const rainfall = rain(world, compact)
   const trail = new WakeTrail(world)
   const ripples = new Ripples(world)
-  scene.add(trail.group, ripples.group)
+  scene.add(trail.group, ripples.group, smoke.mesh)
   scene.add(makeSky(world), ocean.mesh, islands.group, boat.group, toyBoat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
@@ -250,6 +252,7 @@ async function launch() {
         spray.update(vessel, ocean.sea, camera.camera.position, time, dt)
         trail.update(vessel, ocean.sea, time)
         ripples.update(vessel, ocean.sea, time)
+        smoke.update(vessel, dt, world.uToon.value > 0.5)
         sound.update(
           time,
           vessel,
@@ -267,6 +270,11 @@ async function launch() {
     }
     requestAnimationFrame(tick)
   }
+  // Everything the first frame needs is ready behind the loading screen: the
+  // boat model, then every shader compiled and every texture uploaded, so the
+  // game opens on a clean frame with no hitch.
+  await toyBoat.ready
+  await renderer.compileAsync(scene, camera.camera)
   requestAnimationFrame((ms) => {
     try {
       tick(ms)

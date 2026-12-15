@@ -33,6 +33,8 @@ const glass: Finish = [0x5f7f96, 0, 0]
 // here in the toon style; set once the model has loaded and its cabin roof
 // has been found.
 export const TOY_LANTERN = new Vector3(0, 3.95, -1.6)
+// Top of the funnel, in boat space (set from the model like the lantern).
+export const TOY_FUNNEL = new Vector3(0, 4.7, 1.6)
 
 // The toy tug's hull, from the blueprint: short and fat (beam ~0.4 of the
 // length), a pointed bow whose sheer sweeps up, a blunt rounded stern, and a
@@ -216,8 +218,12 @@ export function makeToyBoat(world: World) {
   })
   const group = new Group()
   // Hand-built tug first; the generated model replaces it once it loads.
+  // The hand-built tug is only a fallback: the game waits for the model
+  // behind the loading screen (see ready) and shows this one only if the
+  // model cannot be loaded.
   const built = new Mesh(geometry, toon())
-  group.add(built)
+  let loaded: () => void = () => {}
+  const ready = new Promise<void>((resolve) => (loaded = resolve))
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('models/toyboat.glb', (gltf) => {
     const model = gltf.scene
     // The source model lies along X; turn it so its length runs along Z,
@@ -249,9 +255,13 @@ export function makeToyBoat(world: World) {
         o.add(shell)
       }
     }
-    group.remove(built)
     group.add(model)
     seatLantern(model)
+    loaded()
+  }, undefined, (error) => {
+    console.warn('Toy boat model failed to load; using the built tug', error)
+    group.add(built)
+    loaded()
   })
   // A small wooden lantern on the front of the cabin roof: dark post and
   // cap, warm glass. It is where the searchlight comes from on the toy.
@@ -287,10 +297,23 @@ export function makeToyBoat(world: World) {
     const roof = hits.filter((p) => Math.abs(p.y - roofY) < 0.08)
     const front = roof.reduce((a, b) => (b.z < a.z ? b : a))
     TOY_LANTERN.set(0, roofY + 0.6, front.z + 0.45)
+    // The funnel is the highest thing on the boat and hollow, so look for
+    // its rim off the centre line: smoke leaves from its middle, at the rim.
+    let rim: Vector3 | null = null
+    for (const x of [-0.5, -0.3, 0.3, 0.5])
+      for (let z = TOY_BOW + 1; z < TOY_STERN - 1; z += 0.1) {
+        ray.set(group.localToWorld(new Vector3(x, 20, z)), down)
+        const hit = ray.intersectObject(model, true)[0]
+        if (!hit) continue
+        const p = group.worldToLocal(hit.point.clone())
+        if (!rim || p.y > rim.y) rim = p
+      }
+    if (rim) TOY_FUNNEL.set(0, rim.y, rim.z)
     lantern.position.set(0, roofY, front.z + 0.45)
   }
   return {
     group,
+    ready,
     update(vessel: Vessel) {
       group.position.copy(vessel.position)
       group.quaternion.copy(vessel.attitude)

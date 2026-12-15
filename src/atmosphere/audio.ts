@@ -25,6 +25,9 @@ class Mixer {
   private readonly lap: Noise
   private readonly breeze: Noise
   private nextBird = 4
+  // Turbo: toy steam-engine chuffs, faster the harder it pushes.
+  private nextChuff = 0
+  private boosted = false
   private readonly distant: GainNode
   private readonly calls: OscillatorNode[] = []
   private readonly below: StereoPannerNode
@@ -239,8 +242,20 @@ class Mixer {
       0.095,
     )
     this.hiss.filter.frequency.setTargetAtTime(760 + 900 * impact + speed * 260, now, 0.095)
-    const hz = 31 + thrust * 29 + speed * 9 + Math.sin(t * 9) * 0.34
-    this.motor.gain.setTargetAtTime((0.052 + speed * 0.052 + thrust * 0.058) * rear, now, 0.21)
+    const boost = boat.boost
+    const hz = 31 + thrust * 29 + speed * 9 + boost * 22 + Math.sin(t * 9) * 0.34
+    this.motor.gain.setTargetAtTime((0.052 + speed * 0.052 + thrust * 0.058 + boost * 0.05) * rear, now, 0.21)
+    // Stylised turbo: a soft "whoomp" as it kicks in, then quick puffy chuffs
+    // in time with the smoke from the funnel, rising in pace with the boost.
+    if (boost > 0.35 && !this.boosted) {
+      this.boosted = true
+      this.hit(now, 0.32 * rear, 420, 0.55, false, this.stern)
+      this.hit(now + 0.02, 0.12 * rear, 1900, 0.35, true, this.stern)
+    } else if (boost < 0.1) this.boosted = false
+    if (boost > 0.2 && t >= this.nextChuff) {
+      this.nextChuff = t + 0.3 - 0.16 * boost
+      this.hit(now, (0.05 + 0.08 * boost) * rear, 1300 + this.rand() * 300, 0.16, true, this.stern)
+    }
     for (let i = 0; i < this.harmonics.length; i++) {
       this.harmonics[i].frequency.setTargetAtTime(hz * (i + 1) + i * 0.263, now, 0.28)
     }
