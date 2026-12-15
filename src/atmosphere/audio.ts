@@ -24,10 +24,18 @@ class Mixer {
   // Fair-weather bed: water lapping at the hull and a soft high breeze.
   private readonly lap: Noise
   private readonly breeze: Noise
+  // Steam hiss held under the turbo (toon).
+  private readonly steam: Noise
   private nextBird = 4
   // Turbo: toy steam-engine chuffs, faster the harder it pushes.
   private nextChuff = 0
+  // Toy putt-putt engine (toon style): next beat time, and a hook the game
+  // uses to puff smoke from the funnel in time with each beat.
+  onBeat: ((strength: number) => void) | null = null
   private boosted = false
+  // When the turbo was last off: the whistle only blows after a rest.
+  private boostOff = -10
+  private steamLevel = 0
   private readonly distant: GainNode
   private readonly calls: OscillatorNode[] = []
   private readonly below: StereoPannerNode
@@ -81,6 +89,7 @@ class Mixer {
     this.undertow = this.noise(this.rumble, 77, 'lowpass', 1.14)
     this.lap = this.noise(this.rumble, 420, 'bandpass', 0.9, this.stern)
     this.breeze = this.noise(this.dry, 2600, 'bandpass', 0.35)
+    this.steam = this.noise(this.dry, 3400, 'bandpass', 0.7, this.stern)
     this.distant = ctx.createGain()
     this.distant.gain.value = 0
     this.distant.connect(this.below)
@@ -105,7 +114,7 @@ class Mixer {
   }
 
   start() {
-    for (const bed of [this.rain, this.gust, this.wash, this.hiss, this.undertow, this.lap, this.breeze])
+    for (const bed of [this.rain, this.gust, this.wash, this.hiss, this.undertow, this.lap, this.breeze, this.steam])
       bed.source.start(0, this.rand() * 5)
     for (const osc of this.harmonics) osc.start()
     for (const osc of this.calls) osc.start()
@@ -130,6 +139,45 @@ class Mixer {
     source.loop = true
     source.connect(filter).connect(gain).connect(bus)
     return { filter, gain, source }
+  }
+
+  // A toy steam whistle: two breathy tones a fifth apart with a little
+  // vibrato, a quick swell and a soft tail.
+  private whistle(when: number, volume: number) {
+    const ctx = this.context
+    const out = ctx.createGain()
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 2600
+    out.gain.setValueAtTime(0.0001, when)
+    out.gain.exponentialRampToValueAtTime(volume, when + 0.06)
+    out.gain.setValueAtTime(volume, when + 0.42)
+    out.gain.exponentialRampToValueAtTime(0.0001, when + 0.75)
+    out.connect(filter).connect(this.stern)
+    const vibrato = ctx.createOscillator()
+    const depth = ctx.createGain()
+    vibrato.frequency.value = 6
+    depth.gain.value = 7
+    vibrato.connect(depth)
+    const tones = [587, 880].map((hz, i) => {
+      const osc = ctx.createOscillator()
+      const level = ctx.createGain()
+      osc.type = i ? 'sine' : 'triangle'
+      osc.frequency.setValueAtTime(hz * 0.94, when)
+      osc.frequency.exponentialRampToValueAtTime(hz, when + 0.08)
+      depth.connect(osc.frequency)
+      level.gain.value = i ? 0.45 : 1
+      osc.connect(level).connect(out)
+      return osc
+    })
+    for (const osc of [vibrato, ...tones]) {
+      osc.start(when)
+      osc.stop(when + 0.8)
+    }
+    tones[0].onended = () => {
+      for (const node of [vibrato, depth, ...tones, out, filter]) node.disconnect()
+    }
+    this.hit(when, volume * 0.5, 3000, 0.5, true, this.stern)
   }
 
   private hit(
@@ -173,6 +221,7 @@ class Mixer {
     event: Encounters,
     pressure: number,
     fair = 0,
+    toon = false,
   ) {
     const now = this.context.currentTime
     const foul = 1 - fair
@@ -234,28 +283,51 @@ class Mixer {
       this.bird(now, (this.rand() * 2 - 1) * 0.7)
     }
     this.gust.filter.frequency.setTargetAtTime(132 + 487 * wind, now, 0.39)
-    this.wash.gain.gain.setTargetAtTime((0.24 + 0.27 * wave + 0.29 * impact) * rear * (0.35 + 0.65 * foul), now, 0.157)
+    // Toon: the continuous beds give way to small, rhythmic, wooden sounds.
+    const bed = toon ? 0.15 : 1
+    this.wash.gain.gain.setTargetAtTime(
+      (0.24 + 0.27 * wave + 0.29 * impact) * rear * (0.35 + 0.65 * foul) * bed,
+      now,
+      0.157,
+    )
     // Bow hiss: kept low so motion reads without a constant white-noise bed.
     this.hiss.gain.gain.setTargetAtTime(
-      (0.012 + 0.11 * impact + 0.035 * speed * boat.bowContact) * front * (0.4 + 0.6 * foul),
+      (0.012 + 0.11 * impact + 0.035 * speed * boat.bowContact) * front * (0.4 + 0.6 * foul) * (toon ? 0.2 : 1),
       now,
       0.095,
     )
     this.hiss.filter.frequency.setTargetAtTime(760 + 900 * impact + speed * 260, now, 0.095)
     const boost = boat.boost
     const hz = 31 + thrust * 29 + speed * 9 + boost * 22 + Math.sin(t * 9) * 0.34
-    this.motor.gain.setTargetAtTime((0.052 + speed * 0.052 + thrust * 0.058 + boost * 0.05) * rear, now, 0.21)
-    // Stylised turbo: a soft "whoomp" as it kicks in, then quick puffy chuffs
-    // in time with the smoke from the funnel, rising in pace with the boost.
-    if (boost > 0.35 && !this.boosted) {
-      this.boosted = true
-      this.hit(now, 0.32 * rear, 420, 0.55, false, this.stern)
-      this.hit(now + 0.02, 0.12 * rear, 1900, 0.35, true, this.stern)
-    } else if (boost < 0.1) this.boosted = false
-    if (boost > 0.2 && t >= this.nextChuff) {
-      this.nextChuff = t + 0.3 - 0.16 * boost
-      this.hit(now, (0.05 + 0.08 * boost) * rear, 1300 + this.rand() * 300, 0.16, true, this.stern)
-    }
+    // The droning motor belongs to the realistic steel boat only.
+    this.motor.gain.setTargetAtTime(
+      toon ? 0 : (0.052 + speed * 0.052 + thrust * 0.058 + boost * 0.05) * rear,
+      now,
+      0.21,
+    )
+    if (toon) {
+      // Engine: soft, sparse steam chuffs under the sea's own sound, about one
+      // a second at idle and a few at full ahead, each a little different so
+      // the rhythm never ticks like a clock. Quicker and fuller under turbo.
+      if (t >= this.nextChuff) {
+        const rate = boost > 0.35 ? 3.2 + 3.5 * boost : 0.9 + 1.6 * thrust + 0.4 * speed
+        this.nextChuff = t + (0.85 + 0.3 * this.rand()) / rate
+        const volume = (boost > 0.35 ? 0.05 + 0.06 * boost : 0.022 + 0.022 * thrust) * rear
+        this.hit(now, volume * (0.8 + 0.4 * this.rand()), 1000 + this.rand() * 500, 0.2, true, this.stern)
+        this.onBeat?.(boost > 0.35 ? 0.7 + 0.5 * boost : 0.3 + 0.4 * thrust)
+      }
+      // Turbo: a toy steam whistle as it kicks in (only after a rest, so it
+      // stays an event), then a soft steam hiss for as long as it is held.
+      if (boost > 0.35 && !this.boosted) {
+        this.boosted = true
+        if (t - this.boostOff > 3) this.whistle(now, 0.09 * rear)
+      } else if (boost < 0.1 && this.boosted) {
+        this.boosted = false
+        this.boostOff = t
+      }
+      this.steam.gain.gain.setTargetAtTime(0.035 * boost * rear, now, boost > this.steamLevel ? 0.08 : 0.4)
+      this.steamLevel = boost
+    } else this.steam.gain.gain.setTargetAtTime(0, now, 0.2)
     for (let i = 0; i < this.harmonics.length; i++) {
       this.harmonics[i].frequency.setTargetAtTime(hz * (i + 1) + i * 0.263, now, 0.28)
     }
@@ -314,6 +386,8 @@ class Mixer {
 }
 
 export class StormAudio {
+  // Called on every engine beat (toon putt-putt and turbo chuffs).
+  onBeat: ((strength: number) => void) | null = null
   private mix?: Mixer
   private started = false
   private running = false
@@ -375,13 +449,15 @@ export class StormAudio {
     event: Encounters,
     pressure: number,
     fair = 0,
+    toon = false,
   ) {
+    if (this.mix) this.mix.onBeat = this.onBeat
     // The user may unlock audio between a flash and its delayed arrival.
     // Simulation time also preserves the delay while the game is paused.
     if (delay > 0) this.nextThunder = t + delay
     const thunder = t >= this.nextThunder
     if (thunder) this.nextThunder = Infinity
     if (this.started && !this.paused)
-      this.mix?.update(t, boat, weather, thunder, camera, strike, event, pressure, fair)
+      this.mix?.update(t, boat, weather, thunder, camera, strike, event, pressure, fair, toon)
   }
 }

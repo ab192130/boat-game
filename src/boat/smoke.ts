@@ -28,6 +28,10 @@ export class Smoke {
   private s = new Vector3()
   private up = new Vector3(0, 1, 0)
   private funnel = new Vector3()
+  // Puffs asked for by the engine's beats (see beat); while they come, the
+  // smoke follows them, otherwise it keeps its own steady trickle.
+  private beats = 0
+  private sinceBeat = 99
 
   constructor(world: World) {
     const material = new ShaderMaterial({
@@ -58,12 +62,21 @@ export class Smoke {
       this.puffs.push({ age: LIFE, size: 1, pos: new Vector3(), vel: new Vector3(), spin: 0 })
   }
 
+  beat(_strength: number) {
+    this.beats++
+    this.sinceBeat = 0
+  }
+
   update(vessel: Vessel, dt: number, visible: boolean) {
     this.mesh.visible = visible
     if (!visible) return
     const boost = vessel.boost
-    // Puffs per second: a gentle trickle, many more under turbo.
-    this.carry += dt * (0.9 + 0.6 * Math.abs(vessel.throttle) + 9 * boost)
+    // Puffs per second: a gentle trickle, many more under turbo; or exactly
+    // one per engine beat while the engine sound drives it.
+    this.sinceBeat += dt
+    if (this.sinceBeat < 1.2) this.carry += this.beats
+    else this.carry += dt * (0.9 + 0.6 * Math.abs(vessel.throttle) + 9 * boost)
+    this.beats = 0
     vessel.local(this.funnel, TOY_FUNNEL.x, TOY_FUNNEL.y + 0.15, TOY_FUNNEL.z)
     while (this.carry >= 1) {
       this.carry -= 1

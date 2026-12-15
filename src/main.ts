@@ -91,6 +91,8 @@ async function launch() {
   // steel boat.
   const toyBoat = makeToyBoat(world)
   const smoke = new Smoke(world)
+  // Each engine beat puffs smoke from the funnel, so sound and picture agree.
+  sound.onBeat = (strength) => smoke.beat(strength)
   const steelParts = [...boat.group.children]
   const spray = new Spray(world, compact)
   const options = new URLSearchParams(location.search)
@@ -263,6 +265,7 @@ async function launch() {
           events,
           storm.pressure,
           weather.fair,
+          world.uToon.value > 0.5,
         )
       }
       depth.render(renderer, camera.camera, events, storm.reveal)
