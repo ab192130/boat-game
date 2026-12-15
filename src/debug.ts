@@ -37,7 +37,8 @@ export function debugPanel(game: {
   }
   toggle.addEventListener('click', () => setShown(panel.hidden))
   panel.innerHTML = `
-    <b>Debug</b> <small>(\` or F2 to hide)</small>
+    <header><b>Debug</b> <small>\` or F2</small></header>
+    <b>World</b>
     <label>Night <input id="dbg-time" type="range" min="0" max="1" step="0.005"> <span id="dbg-clock"></span></label>
     <label>Clock speed <select id="dbg-rate">
       <option value="0">frozen</option><option value="1" selected>1×</option>
@@ -69,6 +70,7 @@ export function debugPanel(game: {
     <label>Stylise <input data-ray="uRayStyle" type="range" min="0" max="1" step="0.05"> <span></span></label>
     <label>Bands <input data-ray="uRayBands" type="range" min="1" max="6" step="1"> <span></span></label>
     <label>Fan <input data-ray="uRayFan" type="range" min="0" max="1" step="0.05"> <span></span></label>
+    <b>Tools</b>
     <div id="dbg-jumps"></div>
     <div>
       <button data-act="bolt">Lightning</button>
@@ -76,19 +78,52 @@ export function debugPanel(game: {
       <button data-act="empty">Empty deck</button>
     </div>
     <pre id="dbg-read"></pre>`
+  // Fold each <b>heading</b> and the rows under it into a collapsible
+  // section; which ones are open is remembered.
+  const OPEN = 'boat-game.debug.open'
+  const open = new Set<string>(JSON.parse(localStorage.getItem(OPEN) ?? '["World"]'))
+  let section: HTMLDetailsElement | null = null
+  for (const node of [...panel.childNodes]) {
+    if (node instanceof HTMLElement && node.tagName === 'B') {
+      const name = node.textContent ?? ''
+      section = document.createElement('details')
+      section.open = open.has(name)
+      const summary = document.createElement('summary')
+      summary.textContent = name
+      section.append(summary)
+      const s = section
+      s.addEventListener('toggle', () => {
+        if (s.open) open.add(name)
+        else open.delete(name)
+        localStorage.setItem(OPEN, JSON.stringify([...open]))
+      })
+      panel.insertBefore(section, node)
+      node.remove()
+    } else if (section) section.append(node)
+  }
   document.body.append(panel, toggle)
   setShown(!panel.hidden)
   const css = document.createElement('style')
   css.textContent = `
-    #debug { position: fixed; left: 10px; top: 10px; z-index: 5; width: 260px; padding: 10px 12px;
+    #debug { position: fixed; left: 10px; top: 10px; z-index: 5; box-sizing: border-box;
+      width: min(300px, calc(100vw - 20px)); padding: 10px 12px; overscroll-behavior: contain;
       background: #030c14e6; color: #f6f5f0; font: 12px/1.5 system-ui, sans-serif; border-radius: 8px;
-      display: grid; gap: 6px; max-height: calc(100vh - 60px); overflow-y: auto; }
+      display: grid; gap: 6px; max-height: calc(100dvh - 60px); overflow: hidden auto; }
     #debug-toggle { position: fixed; left: 10px; bottom: 10px; z-index: 6; padding: 4px 10px;
       font: 12px system-ui, sans-serif; color: #f6f5f0; background: #030c14cc; border: 1px solid #ffffff33;
       border-radius: 6px; cursor: pointer; }
     #debug-toggle.on { background: #6b4fd8; }
     #debug[hidden] { display: none; }
-    #debug label { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 6px; }
+    #debug header { display: flex; justify-content: space-between; align-items: baseline; }
+    #debug header small { opacity: .6; }
+    #debug details { display: grid; gap: 6px; border-top: 1px solid #ffffff1a; padding-top: 6px; }
+    #debug details[open] { padding-bottom: 4px; }
+    #debug summary { cursor: pointer; font-weight: 600; user-select: none; margin-bottom: 4px; }
+    #debug label { display: grid; grid-template-columns: 78px minmax(0, 1fr) 50px; align-items: center;
+      gap: 6px; margin: 4px 0; }
+    #debug input, #debug select { min-width: 0; width: 100%; box-sizing: border-box; margin: 0; }
+    #debug label > span { text-align: right; font-variant-numeric: tabular-nums; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; }
     #debug button { font: inherit; margin: 2px 2px 0 0; padding: 2px 6px; cursor: pointer; }
     #debug pre { margin: 0; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; }`
   document.head.append(css)
