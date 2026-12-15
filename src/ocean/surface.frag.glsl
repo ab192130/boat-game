@@ -127,8 +127,8 @@ void main() {
   if (uToon > .5) {
     // Painterly sea: a hand-picked deep-to-teal ramp lifted on crests and
     // where light shines through thin water, reflecting the toon sky.
-    vec3 deepC = mix(mix(vec3(.002,.009,.018), vec3(.03,.05,.08), uDawn), vec3(.0,.07,.19), uDay);
-    vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), vec3(.0,.2,.36), uDay);
+    vec3 deepC = mix(mix(vec3(.002,.009,.018), vec3(.03,.05,.08), uDawn), mix(vec3(.0,.07,.19), vec3(.0,.14,.33), uPalette), uDay);
+    vec3 tealC = mix(mix(vec3(.004,.035,.045), vec3(.06,.1,.12), uDawn), mix(vec3(.0,.2,.36), vec3(.0,.36,.52), uPalette), uDay);
     float lift = sat(top * .65 + curl * .55 + back * .6);
     // By day the lift is laid in as flat painted bands with soft seams.
     float lb = smoothstep(.35, .9, lift) * 3.;
@@ -144,7 +144,7 @@ void main() {
     float nearV = 1. - smoothstep(15., 260., dist);
     float farV = smoothstep(250., 2200., dist);
     scatter = mix(scatter, scatter * vec3(1.05,1.12,1.08) + uDay * vec3(.0,.04,.06), nearV * uDay);
-    scatter = mix(scatter, mix(scatter, vec3(.0,.07,.2), .75), farV * uDay);
+    scatter = mix(scatter, mix(scatter, mix(vec3(.0,.07,.2), vec3(.0,.1,.25), uPalette), .75), farV * uDay);
     // Shallows: distance to the nearest island's shore.
     float shore = 1e5;
     for (int i = 0; i < 4; i++) {
@@ -207,7 +207,7 @@ void main() {
   // Sheltered water behind an island keeps only a trace of the open-sea foam.
   foam *= .12 + .88*vCalm;
   // Fair weather: only crisp crest caps and wake, no grey lace everywhere.
-  if (uToon > .5) foam = mix(foam, smoothstep(.45, .7, foam), uDay);
+  if (uToon > .5) foam = mix(foam, smoothstep(mix(.45, .36, uPalette), mix(.7, .52, uPalette), foam), uDay);
   // Kept apart for the toon look, where each kind of foam has its own weight.
   float crestF = foam, surfF = 0., coastD = 1e5;
   foam = max(foam,wash);

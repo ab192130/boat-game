@@ -1,7 +1,7 @@
 uniform sampler2D frame, tight, broad, halo, rays;
 uniform float uSunOn, uRayStrength, uRayStyle, uRayBands, uRayFan;
 uniform vec2 uSunUv;
-uniform float uTime, uIris, uWet, uFlash, uToon, uDay, uGrade;
+uniform float uTime, uIris, uWet, uFlash, uToon, uDay, uGrade, uPalette;
 uniform vec2 uSize;
 float hash(vec2 p) {
   vec3 p3=fract(p.xyx*.1031);
@@ -127,7 +127,8 @@ void main() {
   // blacks lift a touch (paint, not ink), and a soft warm vignette frames it.
   if (uToon > .5) {
     float l = dot(c, vec3(.2126,.7152,.0722));
-    vec3 cool = vec3(.86, .97, 1.08), warm = vec3(1.06, 1.01, .9);
+    vec3 cool = mix(vec3(.86, .97, 1.08), vec3(.88, .98, 1.05), uPalette);
+    vec3 warm = mix(vec3(1.06, 1.01, .9), vec3(1.1, 1.02, .84), uPalette);
     vec3 split = c * mix(cool, warm, smoothstep(.15, .75, l));
     split = split * .94 + vec3(.022, .03, .045);
     float edge = dot(v, v);

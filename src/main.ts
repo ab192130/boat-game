@@ -7,6 +7,8 @@ import { Spray } from './atmosphere/spray.ts'
 import { makeBoat } from './boat/boat.ts'
 import { makeToyBoat } from './boat/toyBoat.ts'
 import { Smoke } from './boat/smoke.ts'
+import { HarbourLife } from './world/harbourLife.ts'
+import { Gulls } from './world/gulls.ts'
 import { Depth } from './depth/depth.ts'
 import { Ocean } from './ocean/grid.ts'
 import { Lens } from './render/post.ts'
@@ -106,6 +108,8 @@ async function launch() {
   // The storm comes from one side of the archipelago, so the lee of every
   // island stays on the same side. Rogue fronts travel towards -normal.
   const archipelago = homeWaters()
+  const life = new HarbourLife(world, archipelago.isles)
+  const gulls = new Gulls(archipelago.isles)
   ocean.sea.shelter = (x, z) => archipelago.calm(x, z)
   ocean.sea.rogue.nx = -archipelago.leeX
   ocean.sea.rogue.nz = -archipelago.leeZ
@@ -134,7 +138,7 @@ async function launch() {
   const rainfall = rain(world, compact)
   const trail = new WakeTrail(world)
   const ripples = new Ripples(world)
-  scene.add(trail.group, ripples.group, smoke.mesh)
+  scene.add(trail.group, ripples.group, smoke.mesh, life.group, gulls.group)
   scene.add(makeSky(world), ocean.mesh, islands.group, boat.group, toyBoat.group, spray.group, storm.mesh, rainfall)
   function resize() {
     const w = Math.max(1, innerWidth),
@@ -255,6 +259,18 @@ async function launch() {
         trail.update(vessel, ocean.sea, time)
         ripples.update(vessel, ocean.sea, time)
         smoke.update(vessel, dt, world.uToon.value > 0.5)
+        life.update(time, (x, z) => ocean.sea.height(x, z), world.uToon.value > 0.5)
+        gulls.update(time, dt, world.uDay.value, world.uToon.value > 0.5)
+        {
+          // Gull calls: strongest within ~150 m of an island's shore, by day.
+          let best = Infinity, gx = 0, gz = 0
+          for (const isle of archipelago.isles) {
+            const d = Math.hypot(isle.x - vessel.position.x, isle.z - vessel.position.z) - isle.radius
+            if (d < best) [best, gx, gz] = [d, isle.x, isle.z]
+          }
+          const day = Math.min(1, Math.max(0, (world.uDay.value - 0.15) / 0.3))
+          sound.setGulls(Math.max(0, 1 - Math.max(0, best) / 250) * day, gx, gz)
+        }
         sound.update(
           time,
           vessel,

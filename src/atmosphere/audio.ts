@@ -27,6 +27,13 @@ class Mixer {
   // Steam hiss held under the turbo (toon).
   private readonly steam: Noise
   private nextBird = 4
+  // Recorded gull calls (CC0, OpenGameArt "Solo Seagull Sound Effects"),
+  // heard around the islands by day. Set each frame by the game: how close
+  // the nearest island is (0 far, 1 at the shore) and where it lies.
+  private gullCalls: AudioBuffer[] = []
+  private nextGull = 2
+  gullNear = 0
+  readonly gullAt = new Vector3()
   // Turbo: toy steam-engine chuffs, faster the harder it pushes.
   private nextChuff = 0
   // Toy putt-putt engine (toon style): next beat time, and a hook the game
@@ -278,7 +285,17 @@ class Mixer {
     this.lap.gain.gain.setTargetAtTime(fair * (0.05 + 0.11 * swell * swell), now, 0.35)
     this.lap.filter.frequency.setTargetAtTime(300 + 260 * swell, now, 0.4)
     this.breeze.gain.gain.setTargetAtTime(fair * (0.012 + 0.01 * Math.sin(t * 0.21)), now, 0.8)
-    if (fair > 0.5 && t >= this.nextBird) {
+    if (toon) {
+      // Gulls: a recorded call every few seconds near an island by day, from
+      // the island's side, louder the closer the boat is.
+      const near = this.gullNear * fair
+      if (near > 0.02 && this.gullCalls.length && t >= this.nextGull) {
+        this.nextGull = t + (3 + this.rand() * 6) / (0.4 + 0.6 * near)
+        delta.copy(this.gullAt).sub(ear)
+        const pan = clamp(delta.normalize().dot(right) * 0.8, -0.8, 0.8) + (this.rand() - 0.5) * 0.3
+        this.gull(now, 0.22 * near, pan)
+      }
+    } else if (fair > 0.5 && t >= this.nextBird) {
       this.nextBird = t + 5 + this.rand() * 9
       this.bird(now, (this.rand() * 2 - 1) * 0.7)
     }
@@ -351,6 +368,34 @@ class Mixer {
   }
 
   // A distant seabird: two or three soft descending whistles.
+  private gull(when: number, volume: number, pan: number) {
+    const ctx = this.context
+    const source = ctx.createBufferSource()
+    const out = ctx.createStereoPanner()
+    const gain = ctx.createGain()
+    source.buffer = this.gullCalls[Math.floor(this.rand() * this.gullCalls.length)]
+    // A little pitch spread, so the same few calls sound like many birds.
+    source.playbackRate.value = 0.9 + this.rand() * 0.25
+    gain.gain.value = volume
+    out.pan.value = clamp(pan, -1, 1)
+    source.connect(gain).connect(out).connect(this.master)
+    source.start(when)
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      out.disconnect()
+    }
+  }
+
+  loadGulls() {
+    for (let i = 1; i <= 7; i++)
+      fetch(`audio/gull${i}.ogg`)
+        .then((r) => r.arrayBuffer())
+        .then((data) => this.context.decodeAudioData(data))
+        .then((buffer) => this.gullCalls.push(buffer))
+        .catch(() => {})
+  }
+
   private bird(when: number, pan: number) {
     const ctx = this.context
     const out = ctx.createStereoPanner()
@@ -394,6 +439,12 @@ export class StormAudio {
   private muted = false
   private paused = false
   private nextThunder = Infinity
+  // Nearest island, for the gull calls (see Mixer.gullNear).
+  setGulls(near: number, x: number, z: number) {
+    if (!this.mix) return
+    this.mix.gullNear = near
+    this.mix.gullAt.set(x, 30, z)
+  }
 
   constructor() {
     this.prepare()
@@ -402,7 +453,10 @@ export class StormAudio {
   private prepare() {
     if (!window.AudioContext) return
     try {
-      this.mix ??= new Mixer()
+      if (!this.mix) {
+        this.mix = new Mixer()
+        this.mix.loadGulls()
+      }
     } catch {
       // Some browsers only allow creating an audio device from user input.
       // A failed sound device should never prevent navigation.
