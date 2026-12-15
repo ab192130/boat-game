@@ -78,6 +78,9 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
   float t = t0 + dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
   float cosA = dot(d, sun);
   float phase = mix(hg(cosA, .6), hg(cosA, -.25), .45);
+  // Silver lining: a tight forward lobe. Looking towards the sun, light
+  // that crossed only the thin rim of a cloud blazes along its edge.
+  float silver = hg(cosA, .92) * .1;
   vec3 sunCol = mix(mix(vec3(.16,.2,.28), vec3(1.,.6,.42), uDawn), vec3(1.,.95,.86), uDay) * mix(2.5, 6., uDay);
   // Low sun: clouds catch orange and pink light, warmest on their sunlit side.
   sunCol = mix(sunCol, vec3(1.,.42,.18) * 5., twilight());
@@ -106,6 +109,8 @@ vec4 volumetricClouds(vec3 d, vec3 sun) {
       // Flat dark bases, bright tops.
       vec3 amb = mix(ambLow * .7, ambTop, smoothstep(0., .7, h));
       vec3 c3 = sunCol * s * mix(.5, 1., powder) + amb;
+      // Only where the cloud is thin (its rim), never across its body.
+      c3 += sunCol * silver * exp(-od * .12) * (1. - powder) * (1. - powder);
       float ext = 1. - exp(-den * dt * mix(.08, .16, uClear));
       light += trans * ext * c3;
       trans *= 1. - ext;

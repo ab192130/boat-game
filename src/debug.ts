@@ -19,13 +19,25 @@ export function debugPanel(game: {
   camera: Chase
   start: { x: number; z: number }
 }) {
-  if (!import.meta.env.DEV && !new URLSearchParams(location.search).has('debug')) return () => {}
+  // Experimental project: the panel ships in every build. Its open/closed
+  // state is remembered; ?debug forces it open.
   const { night, vessel, storm, weather, archipelago, start, world, camera } = game
   const panel = document.createElement('div')
   panel.id = 'debug'
-  panel.hidden = !new URLSearchParams(location.search).has('debug')
+  const SHOWN = 'boat-game.debug'
+  panel.hidden = !(new URLSearchParams(location.search).has('debug') || localStorage.getItem(SHOWN) === '1')
+  const toggle = document.createElement('button')
+  toggle.id = 'debug-toggle'
+  toggle.textContent = 'Debug'
+  toggle.title = 'Show or hide the debug panel (` or F2)'
+  const setShown = (shown: boolean) => {
+    panel.hidden = !shown
+    toggle.classList.toggle('on', shown)
+    localStorage.setItem(SHOWN, shown ? '1' : '0')
+  }
+  toggle.addEventListener('click', () => setShown(panel.hidden))
   panel.innerHTML = `
-    <b>Debug</b> <small>(\` to hide)</small>
+    <b>Debug</b> <small>(\` or F2 to hide)</small>
     <label>Night <input id="dbg-time" type="range" min="0" max="1" step="0.005"> <span id="dbg-clock"></span></label>
     <label>Clock speed <select id="dbg-rate">
       <option value="0">frozen</option><option value="1" selected>1×</option>
@@ -64,12 +76,17 @@ export function debugPanel(game: {
       <button data-act="empty">Empty deck</button>
     </div>
     <pre id="dbg-read"></pre>`
-  document.body.append(panel)
+  document.body.append(panel, toggle)
+  setShown(!panel.hidden)
   const css = document.createElement('style')
   css.textContent = `
     #debug { position: fixed; left: 10px; top: 10px; z-index: 5; width: 260px; padding: 10px 12px;
       background: #030c14e6; color: #f6f5f0; font: 12px/1.5 system-ui, sans-serif; border-radius: 8px;
-      display: grid; gap: 6px; }
+      display: grid; gap: 6px; max-height: calc(100vh - 60px); overflow-y: auto; }
+    #debug-toggle { position: fixed; left: 10px; bottom: 10px; z-index: 6; padding: 4px 10px;
+      font: 12px system-ui, sans-serif; color: #f6f5f0; background: #030c14cc; border: 1px solid #ffffff33;
+      border-radius: 6px; cursor: pointer; }
+    #debug-toggle.on { background: #6b4fd8; }
     #debug[hidden] { display: none; }
     #debug label { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 6px; }
     #debug button { font: inherit; margin: 2px 2px 0 0; padding: 2px 6px; cursor: pointer; }
@@ -80,6 +97,7 @@ export function debugPanel(game: {
   const style = panel.querySelector<HTMLSelectElement>('#dbg-style')!
   const params = new URLSearchParams(location.search)
   if (params.has('toon')) world.uToon.value = 1
+  if (params.has('realistic')) world.uToon.value = 0
   // ?t=0.8 starts the night at that point (0 dusk, 1 dawn).
   if (params.has('t')) night.clock = Number(params.get('t')) * night.rules.length
   style.value = String(world.uToon.value)
@@ -229,7 +247,10 @@ export function debugPanel(game: {
   // Keep the panel's buttons from stealing game keys.
   panel.addEventListener('keydown', (e) => e.stopPropagation())
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Backquote') panel.hidden = !panel.hidden
+    if (e.code === 'Backquote' || e.code === 'F2') {
+      e.preventDefault()
+      setShown(panel.hidden)
+    }
   })
 
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`

@@ -44,6 +44,7 @@ function moonDirection(hour: number, out: Vector3) {
 // The night mission runs 19:00 to 05:00 on that clock.
 const nightHour = (t: number) => (19 + 10 * t) % 24
 const MOON = new Vector3(-0.18, 0.21, -1).normalize()
+const UP = new Vector3(0, 1, 0)
 const moonVec = new Vector3()
 const moonVec2 = new Vector3()
 
@@ -256,8 +257,22 @@ async function launch() {
     // the sky (kept a little high so the water still catches it).
     const moon = world.uMoonDir.value
     const moonLight = moonVec.set(moon.x, Math.max(moon.y, 0.21), moon.z).normalize()
-    const nightLight = moonVec2.copy(MOON).lerp(moonLight, world.uToon.value * smooth(-0.05, 0.1, moon.y)).normalize()
-    world.uLight.value.lerpVectors(nightLight, world.uSunDir.value, world.uToon.value * sunUp).normalize()
+    // As soon as the moon is up its light comes from where it is drawn; the
+    // fixed MOON direction is only a fallback while it is below the horizon
+    // (a slow blend here put the glint far off to one side of a rising moon).
+    const nightLight = moonVec2.copy(MOON).lerp(moonLight, world.uToon.value * smooth(-0.06, -0.02, moon.y)).normalize()
+    // The light's direction is the sun's as long as the sun is up at all,
+    // even when low and dim: the glint on the sea must sit under the sun.
+    // It hands over to the moon only around sunset itself.
+    const sunAbove = smooth(-0.04, 0.02, world.uSunDir.value.y)
+    // At sunset the moon rises on the opposite side of the sky, so a plain
+    // blend of the two would point sideways and throw the glint off to one
+    // side of both. Hand over through the zenith instead.
+    const hand = world.uToon.value * sunAbove
+    world.uLight.value
+      .lerpVectors(nightLight, world.uSunDir.value, hand)
+      .addScaledVector(UP, 4 * hand * (1 - hand))
+      .normalize()
     // Island shadows follow the sun: re-render the maps when it has moved.
     if (props && world.uSunDir.value.angleTo(bakedSun) > 0.004 && ms - bakedAt > 150) {
       islands.bake(renderer, scene, props)
