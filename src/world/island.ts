@@ -526,11 +526,11 @@ export function makeIslands(archipelago: Archipelago, world: World) {
         target.depthTexture = new DepthTexture(SHADOW_SIZE, SHADOW_SIZE)
       }
       const objects = [...casters[i], ...(props[i] ? [props[i]!] : [])]
-      for (const o of objects) o.layers.enable(SHADOW_LAYER)
+      for (const o of objects) o.traverse((c) => c.layers.enable(SHADOW_LAYER))
       renderer.setRenderTarget(target)
       renderer.clear()
       renderer.render(scene, camera)
-      for (const o of objects) o.layers.disable(SHADOW_LAYER)
+      for (const o of objects) o.traverse((c) => c.layers.disable(SHADOW_LAYER))
       const shadow = shadows[i]
       shadow.uShadowMap.value = target.depthTexture
       shadow.uShadowMatrix.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

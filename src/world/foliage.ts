@@ -31,6 +31,10 @@ export class Foliage {
   private pos: number[] = []
   private nor: number[] = []
   private col: number[] = []
+  private sw: number[] = []
+  // Wind weight of the triangles being written: how far, in local units,
+  // the vertex may swing in the wind (0 = rigid trunk or stem).
+  private sway = 0
   private rand: () => number
 
   constructor(rand: () => number) {
@@ -51,12 +55,15 @@ export class Foliage {
       this.pos.push(p[0], p[1], p[2])
       this.nor.push(normal[0], normal[1], normal[2])
       this.col.push(color[0], color[1], color[2])
+      this.sw.push(this.sway)
     }
   }
 
   // One leaf: rises from p along bearing ang, arcs over and droops; widest
   // in the middle, darker at the root and lighter towards the tip.
-  blade(p: V, ang: number, len: number, rise: number, drop: number, width: number, color: V, segments = 4) {
+  // split: the edges are cut at random into separate leaflets, as on a
+  // palm frond.
+  blade(p: V, ang: number, len: number, rise: number, drop: number, width: number, color: V, segments = 4, split = false) {
     const side = polar(ang + Math.PI / 2, 1)
     const tilt = this.R(-0.5, 0.5)
     let l = p,
@@ -69,20 +76,23 @@ export class Foliage {
       const q = add(add(v, mul(side, -w)), [0, -w * 0.4, 0])
       const e = add(add(v, mul(side, w)), [0, -w * 0.42, 0])
       const shade = mul(color, 0.72 + 0.38 * t)
+      this.sway = len * 0.047 * t
       let n = unit(cross(unit(sub(v, m)), side))
       if (n[1] < 0) n = mul(n, -1)
       for (const s of [-1, 1]) {
         const edge = s === 1 ? r : l,
           end = s === 1 ? e : q
         const normal = unit(add(n, mul(side, s * 0.41)))
-        const c = mul(shade, s === 1 ? 0.93 : 1.07)
-        this.tri(m, edge, v, c, normal)
-        if (i !== segments) this.tri(edge, end, v, c, normal)
+        const a = split ? add(edge, mul(sub(end, edge), this.R(0.03, 0.24))) : edge
+        const c = mul(shade, (s === 1 ? 0.93 : 1.07) * (split ? this.R(0.82, 1.14) : 1))
+        this.tri(m, a, v, c, normal)
+        if (i !== segments) this.tri(a, end, v, c, normal)
       }
       l = q
       r = e
       m = v
     }
+    this.sway = 0
   }
 
   bush(p: V, s: number) {
@@ -119,10 +129,12 @@ export class Foliage {
     const w = 0.03 * s
     this.tri(add(p, mul(side, -w)), add(p, mul(side, w)), q, STEM)
     const color = this.pick(PETALS)
+    this.sway = s * 0.08
     for (let i = 0; i < 6; i++) {
       const t = i / 6
       this.oval(add(q, polar(i * 2.4, s * (1 - t) * 0.113, t * s * 0.32)), 0.074 * s, 0.113 * s, 0.077 * s, i === 5 ? HEART : color)
     }
+    this.sway = 0
   }
 
   // A tapered prism from a (radius r) to b (radius s).
@@ -153,7 +165,9 @@ export class Foliage {
     for (let j = 0; j < 4; j++) {
       const q = add(top, polar(j * 2.4, j === 0 ? 0 : s * 0.63, j === 0 ? s * 0.32 : this.R(-0.9, 0.12) * (s / 2)))
       if (j) this.tube(add(p, mul(sub(top, p), 0.54)), q, h * 0.02, h * 0.007, BRANCH, 5)
+      this.sway = s * 0.05
       this.oval(q, s, s * 0.82, s, this.pick(CROWNS), 7, 4, 0.24)
+      this.sway = 0
     }
   }
 
@@ -169,11 +183,11 @@ export class Foliage {
       this.tube(q, v, r * 1.15, r, mul(PALM_BARK[i % 2], 0.73 + 0.31 * t), 6)
       q = v
     }
-    for (let i = 0; i < 13; i++) {
-      const t = i / 13,
+    for (let i = 0; i < 15; i++) {
+      const t = i / 15,
         a = i * 2.4 + ang,
         s = h * this.R(0.42, 0.65)
-      this.blade(q, a, s * (1 - t * 0.47), s * (0.52 + t * 0.98), s * (1.21 - t * 0.52), s * 0.136, this.pick(t < 0.3 ? FRONDS_IN : FRONDS_OUT), 7)
+      this.blade(q, a, s * (1 - t * 0.47), s * (0.52 + t * 0.98), s * (1.21 - t * 0.52), s * 0.136, this.pick(t < 0.3 ? FRONDS_IN : FRONDS_OUT), 12, true)
     }
     for (let i = 0; i < 4; i++) this.oval(add(q, polar(i * 2, h * 0.03, -h * 0.025)), h * 0.025, h * 0.032, h * 0.026, COCONUT, 5, 3)
   }
@@ -183,6 +197,7 @@ export class Foliage {
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3))
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3))
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3))
+    g.setAttribute('sway', new BufferAttribute(new Float32Array(this.sw), 1))
     return g
   }
 }
