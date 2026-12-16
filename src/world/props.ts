@@ -6,6 +6,7 @@ import type { World } from '../render/world.ts'
 import { randomStream, TAU } from '../simulation/math.ts'
 import { type Archipelago, type Isle, shoreFactor } from './archipelago.ts'
 import { shadowChunk, type ShadowUniforms } from './island.ts'
+import { Foliage } from './foliage.ts'
 
 // Island dressing from Quaternius' CC0 "Ultimate Nature Pack" (see
 // public/models/nature/LICENSE-Quaternius.txt). The models' own material
@@ -22,10 +23,8 @@ const palette: Record<string, [number, number, number]> = {
 }
 
 const names = {
-  palm: ['PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4'],
   rock: ['Rock_1', 'Rock_2', 'Rock_3', 'Rock_4', 'Rock_5', 'Rock_6', 'Rock_7'],
   mossy: ['Rock_Moss_1', 'Rock_Moss_3'],
-  bush: ['Bush_1', 'Bush_2', 'Plant_1', 'Plant_2', 'Plant_3'],
 }
 type Kind = keyof typeof names
 
@@ -137,6 +136,23 @@ export async function loadIslandProps(archipelago: Archipelago, world: World, gr
       geometry.applyMatrix4(m)
       parts.push(geometry)
     }
+    // Leafy undergrowth and flowers are built procedurally, not loaded.
+    const leaves = new Foliage(rand)
+    const bushAt = (x: number, z: number, size: number) => leaves.bush([x, groundAt(isle, x, z) - 0.2, z], size)
+    const flowersAt = (x: number, z: number) => {
+      for (let j = 0; j < 5; j++) {
+        const fx = x + (rand() - 0.5) * 2.5,
+          fz = z + (rand() - 0.5) * 2.5
+        leaves.flower([fx, groundAt(isle, fx, fz) - 0.1, fz], 1 + rand() * 1.6)
+      }
+    }
+    // lean is the top's sideways offset as a fraction of the height.
+    const palmAt = (x: number, z: number, h: number, ang: number, lean: number) =>
+      leaves.palm([x, groundAt(isle, x, z), z], h, ang, h * lean)
+    // Slow patchy density, 0..1: bushes gather in thickets with open meadow
+    // between them instead of an even carpet.
+    const thicket = (x: number, z: number) =>
+      Math.min(1, Math.max(0, 0.5 + 0.55 * Math.sin(x * 0.045 + Math.sin(z * 0.06) * 1.7) * Math.sin(z * 0.05 - Math.sin(x * 0.07) * 1.3)))
     // Keep solid props inside the hull's collision circle (0.92 R).
     const inside = (r: number) => Math.min(r, R * 0.86)
     // 1. One dominant rock mass, off-centre on the windward side.
@@ -168,19 +184,48 @@ export async function loadIslandProps(archipelago: Archipelago, world: World, gr
       const count = 2 + Math.floor(rand() * 3)
       for (let k = 0; k < count; k++) {
         const [x, z] = at(angle + (rand() - 0.5) * 0.18, r + (rand() - 0.5) * R * 0.1)
-        place('palm', x, z, 5 + rand() * 2.6, 0.02, 0.08 + rand() * 0.2)
+        palmAt(x, z, 18 + rand() * 9, rand() * TAU, 0.08 + rand() * 0.2)
         // Ground the trunk with undergrowth.
         for (let b = 0; b < 2; b++) {
           const [bx, bz] = [x + (rand() - 0.5) * 9, z + (rand() - 0.5) * 9]
-          place('bush', bx, bz, 3 + rand() * 3, 0.15)
+          bushAt(bx, bz, 1.6 + rand() * 1.6)
         }
       }
     }
     // 5. Undergrowth at the foot of the rock masses, thinning to the beach.
     for (let k = 0; k < 14; k++) {
       const [x, z] = at(heroAngle + (rand() - 0.5) * 1.6, R * (0.25 + rand() * 0.4))
-      place('bush', x, z, 3 + rand() * 3, 0.15)
+      bushAt(x, z, 1.6 + rand() * 1.8)
     }
+    // 6. Beach palms on the sand, leaning out over the water, all round
+    // except the exposed windward face.
+    const beachPalms = 6 + Math.floor(rand() * 3)
+    for (let k = 0; k < beachPalms; k++) {
+      const angle = 0.9 + ((k + rand() * 0.6) / beachPalms) * (TAU - 1.8)
+      const [x, z] = at(angle, R * (0.72 + rand() * 0.08))
+      palmAt(x, z, 16 + rand() * 9, Math.atan2(x - isle.x, z - isle.z), 0.25 + rand() * 0.2)
+    }
+    // 7. Round-crowned trees: the middle layer that gives the island a
+    // silhouette from the sea, kept to the inner meadow.
+    for (let k = 0; k < 34; k++) {
+      const [x, z] = at(rand() * TAU, R * (0.08 + Math.sqrt(rand()) * 0.46))
+      if (rand() > 0.35 + thicket(x, z)) continue
+      const h = 12 + rand() * 11
+      leaves.tree([x, groundAt(isle, x, z), z], h, h * (0.29 + rand() * 0.1))
+    }
+    // 8. Leafy bushes in thickets, larger in their hearts, thinning towards
+    // the beach, with flower patches in the open meadow between them.
+    for (let k = 0; k < 900; k++) {
+      const r = 0.1 + Math.sqrt(rand()) * 0.57
+      const [x, z] = at(rand() * TAU, R * r)
+      const d = thicket(x, z) * (1 - 0.6 * Math.max(0, (r - 0.55) / 0.12))
+      if (rand() > d) {
+        if (rand() < 0.05) flowersAt(x, z)
+        continue
+      }
+      bushAt(x, z, (1.4 + rand() * 1.6) * (0.7 + 0.8 * d))
+    }
+    parts.push(leaves.geometry())
     const merged = mergeGeometries(parts)
     if (!merged) return void meshes.push(undefined)
     const material = new ShaderMaterial({
