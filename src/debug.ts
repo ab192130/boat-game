@@ -261,6 +261,8 @@ export function debugPanel(game: {
     vessel.position.x = pos[0]
     vessel.position.z = pos[1]
   }
+  // ?heading=radians turns the boat at the start (0 = north), for screenshots.
+  if (params.has('heading')) vessel.heading = Number(params.get('heading'))
   panel.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).dataset.act
     if (act === 'bolt') storm.strikeNow()

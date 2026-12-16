@@ -124,6 +124,7 @@ void main() {
   scatter *= (.42+.69*shadow) * (1.+uFlash*(.72+2.15*curl));
   float fresnel = .023 + .92*fifth(1.-noV);
   vec3 mirror = reflectedSky(refl);
+  float cDepth = 1e3, cWave = 0.;
   if (uToon > .5) {
     // Painterly sea: a hand-picked deep-to-teal ramp lifted on crests and
     // where light shines through thin water, reflecting the toon sky.
@@ -163,7 +164,33 @@ void main() {
     float caustic = pow(sat(sin(cp.x + sin(cp.y * 1.3)) * sin(cp.y + sin(cp.x * 1.1 + uTime))), 3.);
     vec3 shallowC = mix(vec3(.0,.32,.5), vec3(.05,.55,.66), lagoon) + caustic * lagoon * vec3(.2,.25,.2);
     scatter = mix(scatter, shallowC, shelf * uDay);
+    // Storybook shallows, coloured by water depth over the island's seabed.
+    // The seabed follows islandHeight(): it falls from the waterline at about
+    // u = .92 to -4.6 m at u = 1.12, then keeps shelving away gently so the
+    // ramp can reach deep blue. Colours and bands after the Tidebound sea.
+    float rNear = 120.;
+    float best = 1e5;
+    for (int i = 0; i < 4; i++) {
+      vec4 isle = uIsles[i];
+      if (isle.z <= 0.) continue;
+      float d = isleDist(isle, float(i), vWorld.xz);
+      if (d < best) { best = d; rNear = isle.z; }
+    }
+    float u = .92 + max(shore, 0.) / rNear;
+    cDepth = 6. * smoothstep(.85, 1.12, u) - 1.4 + max(shore - .2 * rNear, 0.) * .06;
+    cWave = texture2D(uFoam, vWorld.xz * .045 + vec2(uTime * .02, -uTime * .035)).r
+          + texture2D(uFoam, vWorld.xz * .07 - vec2(uTime * .03, -uTime * .02)).r - 1.;
+    vec3 mintC = vec3(.28,.85,.63);
+    vec3 turqC = vec3(.0,.58,.58);
+    vec3 blueC = vec3(.0,.11,.29);
+    vec3 coastC = mix(mintC, turqC, smoothstep(.04, 1.65, cDepth + cWave * .33));
+    coastC = mix(coastC, blueC, smoothstep(1.55, 7., cDepth + cWave * .95));
+    coastC += cWave * .06 + caustic * .094 * exp(-.5 * cDepth);
+    // Past the shelf the open-sea painting takes over again.
+    float nearShore = (1. - smoothstep(6., 12., cDepth)) * uPalette * uDay;
+    scatter = mix(scatter, coastC, nearShore);
     mirror *= 1. - .5 * shelf * uDay;
+    mirror *= 1. - .7 * nearShore;
   }
   vec3 water = mix(scatter,mirror,fresnel) + whiteFlash*(sun+strike)*(.09+fresnel);
   // Toon day: no noisy self-shadowing of the ripples, only the ship's shade.
@@ -222,7 +249,7 @@ void main() {
     float surfLine = exp(-sq((coast - 4. - 2.5 * sin(uTime * .8 + vWorld.x * .05)) * .25));
     surfF = surfLine * uDay;
     coastD = coast;
-    foam = max(foam, surfLine * .8 * uDay);
+    foam = max(foam, surfLine * .8 * uDay * (1. - uPalette));
   }
   float wall = smoothstep(5.,58.,vRogue.z) * (1.-smoothstep(8.,93.,vRogue.w));
   if (wall > .0001) {
@@ -336,7 +363,16 @@ void main() {
     float sDis = smoothstep(sRoll * .9 - .05, sRoll * .9 + .1, sAlong);
     float sLap = exp(-sq((coastD - .8) * .7)) * smoothstep(.25, .5, sAlong);
     float surfDay = max(sWave * sDis * smoothstep(0., .12, sRoll), sLap * .8);
-    cover = max(cover, surfDay * smoothstep(-2., 0., coastD) * uFoamSurf * 1.3);
+    cover = max(cover, surfDay * smoothstep(-2., 0., coastD) * uFoamSurf * 1.3 * (1. - uPalette));
+    // Storybook shore foam, by depth (after the Tidebound sea): one crisp
+    // line at the waterline, thin bands rolling in over the shallows, and
+    // nothing else, so the coast reads as drawn lines only.
+    float sb = .5 + .5 * smoothstep(.3, .55, detail * .6 + lace * .5);
+    float shoreFoam = 1. - smoothstep(.05, .45, cDepth + .17 * cWave);
+    shoreFoam += smoothstep(.7, .9, sin(4. * cDepth - uTime * 1.6 + cWave * 1.2)) * sb * exp(-cDepth * .45);
+    shoreFoam = sat(shoreFoam) * uDay * uPalette;
+    // The open-sea foam fades out over the shelf.
+    float openKeep = mix(1., smoothstep(4., 7., cDepth), uPalette * uDay);
     // Open water: hand-drawn wave lines riding the crests. The sheet is laid
     // in the displaced wave coordinates, so the lines bend and bunch with the
     // swell, turned to lie along the crests (across the swell). They appear
@@ -375,6 +411,7 @@ void main() {
     cover = max(cover, crestLines * uFoamCrest * 1.5);
     // Full drawn style once there is real daylight; the night foam only
     // returns through dusk.
+    cover = max(cover * openKeep, shoreFoam);
     water = mix(water, lifted, cover);
   } else {
     water = nightFoam;
