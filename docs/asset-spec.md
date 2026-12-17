@@ -37,6 +37,7 @@ The game scales each instance, so build at the **unit size** below.
 | `tree` | height 1 | 12–23 m | ≤ 2,000 | 4 | Round crown about 0.3 to 0.4 of the height across |
 | `bush` | leaf length 1 | 1.5–5 m | ≤ 500 | 4–6 | Hundreds per island: keep it cheap |
 | `flowers` | a 2.5 m patch | 1 | ≤ 800 | 3–4 | A cluster of 5 flowers, warm accents (orange-red, pink, yellow) |
+| `driftwood` | length 1 along +Z | 8–14 m | ≤ 300 | 3 | Bleached grey-brown log lying on the sand |
 | `rock`, `mossy` | about 1 | per placement | ≤ 1,500 | 5–7 | Quaternius rocks for now |
 
 ## Workflow

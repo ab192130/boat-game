@@ -6,7 +6,7 @@ import { type Isle, shoreFactor } from './archipelago.ts'
 // models later), so the dressing rules here never change when art does.
 // See docs/asset-spec.md for the sizes and pivots every kind assumes.
 
-export type PropKind = 'rock' | 'mossy' | 'palm' | 'tree' | 'bush' | 'flowers'
+export type PropKind = 'rock' | 'mossy' | 'palm' | 'tree' | 'bush' | 'flowers' | 'driftwood' | 'shells' | 'stack'
 
 export interface Placement {
   kind: PropKind
@@ -18,7 +18,7 @@ export interface Placement {
   // (0 = +z, as polar() in foliage.ts).
   yaw: number
   // Uniform scale. Rocks: model units. Palms and trees: height in metres.
-  // Bushes: leaf length in metres. Flowers: 1.
+  // Bushes: leaf length in metres. Flowers: 1. Driftwood: length in metres.
   scale: number
   // Palms only: sideways offset of the crown as a fraction of the height.
   lean: number
@@ -26,7 +26,13 @@ export interface Placement {
   variant: number
 }
 
-export function placeIsland(isle: Isle, rand: () => number, groundAt: (x: number, z: number) => number, windAngle: number): Placement[] {
+export function placeIsland(
+  isle: Isle,
+  rand: () => number,
+  groundAt: (x: number, z: number) => number,
+  windAngle: number,
+  sandAt: (x: number, z: number) => boolean = () => true,
+): Placement[] {
   const list: Placement[] = []
   const R = isle.radius
   // r is a fraction of the island radius, measured along this bearing's own
@@ -68,6 +74,23 @@ export function placeIsland(isle: Isle, rand: () => number, groundAt: (x: number
     const [x, z] = at(rand() * TAU, inside(R * (0.68 + rand() * 0.2)))
     const scale = R * (0.01 + rand() * 0.015)
     put('rock', x, z, scale, 0.35 * scale)
+  }
+  // Beach litter: pebbles and bleached driftwood scattered over the sand,
+  // so the beach is not an empty band.
+  for (let k = 0; k < 24; k++) {
+    const [x, z] = at(rand() * TAU, R * (0.74 + rand() * 0.13))
+    const scale = R * (0.014 + rand() * 0.016)
+    put('rock', x, z, scale, 0.3 * scale)
+  }
+  // A sparse sprinkle of pebbles over the sand.
+  for (let k = 0; k < 900; k++) {
+    const [x, z] = at(rand() * TAU, R * (0.66 + Math.sqrt(rand()) * 0.23))
+    if (groundAt(x, z) < 0.1 || !sandAt(x, z)) continue // under the water, or up on the grass
+    put('shells', x, z, 0.8 + rand() * 0.6, 0.05)
+  }
+  for (let k = 0; k < 6; k++) {
+    const [x, z] = at(0.6 + rand() * (TAU - 1.2), R * (0.75 + rand() * 0.1))
+    put('driftwood', x, z, 8 + rand() * 6, 0.1)
   }
   // 4. Palm clumps on the sheltered side, where sand meets grass, each
   // trunk grounded with undergrowth.

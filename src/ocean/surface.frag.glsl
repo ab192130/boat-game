@@ -1,5 +1,7 @@
 uniform sampler2D uN0, uN1, uN2, uFoam, uWash;
 uniform vec4 uIsles[4];
+// Sea stacks: x, z, waterline radius (0 = unused).
+uniform vec4 uStacks[32];
 uniform sampler2D uShore;
 uniform float uFoamLift, uFoamCrest, uFoamWake, uFoamSurf;
 // Signed distance (roughly) to island i's coastline; see shoreTable().
@@ -19,6 +21,19 @@ float isleDist(vec4 isle, float i, vec2 p) {
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return isleShore(isle, (i + .5) / 4., p);
   uv.x = clamp(uv.x, .5 / 256., 1. - .5 / 256.);
   return texture2D(uShoreSdf, vec2((i + uv.x) / 4., uv.y)).r * 280. - 40.;
+}
+// Distance to the nearest sea stack's waterline; its radius in r.
+float stackDist(vec2 p, out float r, out vec2 c) {
+  float d = 1e5;
+  r = 1.;
+  c = vec2(0.);
+  for (int i = 0; i < 32; i++) {
+    vec4 s = uStacks[i];
+    if (s.z <= 0.) continue;
+    float e = length(p - s.xy) - s.z;
+    if (e < d) { d = e; r = s.z; c = s.xy; }
+  }
+  return d;
 }
 uniform vec2 uOrigin;
 uniform float uInvSize;
@@ -124,7 +139,11 @@ void main() {
   scatter *= (.42+.69*shadow) * (1.+uFlash*(.72+2.15*curl));
   float fresnel = .023 + .92*fifth(1.-noV);
   vec3 mirror = reflectedSky(refl);
-  float cDepth = 1e3, cWave = 0.;
+  float cDepth = 1e3, cWave = 0., stackR = 1., cDepthIsle = 1e3;
+  vec2 stackC = vec2(0.);
+  float stackD = uToon > .5 ? stackDist(vWorld.xz, stackR, stackC) : 1e5;
+  // Slow noise that bends the stack's shallows and foam off the circle.
+  float stackN = uToon > .5 ? texture2D(uFoam, vWorld.xz * .07 + vec2(uTime * .03, -uTime * .05)).r : .5;
   if (uToon > .5) {
     // Painterly sea: a hand-picked deep-to-teal ramp lifted on crests and
     // where light shines through thin water, reflecting the toon sky.
@@ -178,6 +197,9 @@ void main() {
     }
     float u = .92 + max(shore, 0.) / rNear;
     cDepth = 6. * smoothstep(.85, 1.12, u) - 1.4 + max(shore - .2 * rNear, 0.) * .06;
+    cDepthIsle = cDepth;
+    // Sea stacks drop straight into deep water: no shallows round them, only
+    // the thin foam line drawn below.
     cWave = texture2D(uFoam, vWorld.xz * .045 + vec2(uTime * .02, -uTime * .035)).r
           + texture2D(uFoam, vWorld.xz * .07 - vec2(uTime * .03, -uTime * .02)).r - 1.;
     vec3 mintC = vec3(.28,.85,.63);
@@ -246,6 +268,7 @@ void main() {
       if (isle.z <= 0.) continue;
       coast = min(coast, isleDist(isle, float(i), vWorld.xz));
     }
+    coast = min(coast, stackD);
     float surfLine = exp(-sq((coast - 4. - 2.5 * sin(uTime * .8 + vWorld.x * .05)) * .25));
     surfF = surfLine * uDay;
     coastD = coast;
@@ -368,8 +391,19 @@ void main() {
     // line at the waterline, thin bands rolling in over the shallows, and
     // nothing else, so the coast reads as drawn lines only.
     float sb = .5 + .5 * smoothstep(.3, .55, detail * .6 + lace * .5);
-    float shoreFoam = 1. - smoothstep(.05, .45, cDepth + .17 * cWave);
-    shoreFoam += smoothstep(.7, .9, sin(4. * cDepth - uTime * 1.6 + cWave * 1.2)) * sb * exp(-cDepth * .45);
+    float shoreFoam = 1. - smoothstep(.05, .45, cDepthIsle + .17 * cWave);
+    shoreFoam += smoothstep(.7, .9, sin(4. * cDepthIsle - uTime * 1.6 + cWave * 1.2)) * sb * exp(-cDepthIsle * .45);
+    // Sea stacks: no contour bands, one ragged collar of white water at the
+    // foot, thick where the swell breaks on the weather face, thin in its
+    // lee, breathing with the waves. The swell runs along (-.355, .935).
+    float face = .5 + .5 * dot(normalize(vWorld.xz - stackC + 1e-4), -vec2(-.355, .935));
+    // A thin broken line hugging the rock, a little wider on the weather
+    // face, half transparent: a line drawn round it, not a patch of white.
+    float width = mix(.5, 1.6, face) * (1. + .3 * sin(uTime * 1.3 + face * 3.));
+    float line = 1. - smoothstep(width * .4, width, abs(stackD - .2));
+    float gaps = smoothstep(.4, .6, stackN + .25 * face + .15 * detail);
+    float collar = line * gaps * .65;
+    shoreFoam = max(shoreFoam, collar);
     shoreFoam = sat(shoreFoam) * uDay * uPalette;
     // The open-sea foam fades out over the shelf.
     float openKeep = mix(1., smoothstep(4., 7., cDepth), uPalette * uDay);

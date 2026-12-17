@@ -46,3 +46,15 @@ test('The boat starts sheltered in the lee of the home island', () => {
   assert.ok(home.calm(-57, -9.12) < 0.3)
   assert.equal(home.collide({ position: { x: -57, z: -9.12 }, speed: 1 }), false)
 })
+
+test('Sea stacks stand off the islands, clear of the start, and stop the boat', async () => {
+  const { homeWaters } = await import('../src/world/archipelago.ts')
+  const home = homeWaters()
+  assert.ok(home.stacks.length >= 8, 'some stacks')
+  for (const s of home.stacks) assert.ok(Math.hypot(s.x + 57, s.z + 9) > 70, 'clear of the start')
+  const s = home.stacks[0]
+  const hull = { position: { x: s.x + 1, z: s.z }, speed: 5 }
+  assert.ok(home.collide(hull), 'hit')
+  assert.ok(Math.hypot(hull.position.x - s.x, hull.position.z - s.z) >= s.r, 'pushed out of the rock')
+  assert.ok(hull.speed < 5, 'slowed, nothing worse')
+})

@@ -61,6 +61,8 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     uSize: { value: new Vector2() },
     // Islands (x, z, radius, unused) and the direction the storm waves travel.
     uIsles: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+    // Sea stacks: x, z, waterline radius (0 = unused). See Archipelago.stacks.
+    uStacks: { value: Array.from({ length: 32 }, () => new Vector4()) },
     uLee: { value: new Vector2(1, 0) },
     // Sun shafts (debug-tunable): strength, reach (per-step decay), how
     // painted they look (0 photographic, 1 stylised), tone bands, fan.

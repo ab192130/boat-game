@@ -82,6 +82,67 @@ export function shelter(isles: readonly Isle[], leeX: number, leeZ: number, x: n
   return 1 - (1 - RESIDUAL) * s
 }
 
+// A rock stack standing in the sea off an island: a visible hazard the boat
+// stops against (no damage). r is its radius at the waterline.
+export interface Stack {
+  x: number
+  z: number
+  r: number
+  height: number
+}
+export const MAX_STACKS = 32
+// Where the boat starts; no stack may stand near it.
+const START = { x: -57, z: -9 }
+
+// Groups of stacks round each island, thicker on the windward side, kept
+// off the start and off the straight passage between islands.
+function seaStacks(isles: Isle[], leeX: number, leeZ: number): Stack[] {
+  const rand = randomStream(9137)
+  const stacks: Stack[] = []
+  const clearOf = (x: number, z: number, d: number) => {
+    if (Math.hypot(x - START.x, z - START.z) < d + 70) return false
+    for (let i = 0; i < isles.length; i++)
+      for (let j = i + 1; j < isles.length; j++) {
+        const a = isles[i],
+          b = isles[j]
+        const abx = b.x - a.x,
+          abz = b.z - a.z
+        const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz)))
+        if (Math.hypot(x - a.x - abx * t, z - a.z - abz * t) < d + 60) return false
+      }
+    for (const isle of isles) if (Math.hypot(x - isle.x, z - isle.z) < isle.radius * 1.15 + d) return false
+    return stacks.every((s) => Math.hypot(x - s.x, z - s.z) > s.r + d + 4)
+  }
+  const windward = Math.atan2(-leeZ, -leeX)
+  const perIsle = Math.floor(MAX_STACKS / Math.max(1, isles.length))
+  for (const isle of isles) {
+    let made = 0
+    for (let g = 0; g < 16 && made < perIsle; g++) {
+      // Biased towards the windward face.
+      const a = windward + (rand() - 0.5) * (rand() < 0.6 ? 2.2 : TAU)
+      const d = isle.radius * (1.3 + rand() * 0.3) * shoreFactor(isle, a)
+      // A group strings out seaward, like the broken end of a headland:
+      // one big stack and one or two middling ones beyond it.
+      const count = 2 + Math.floor(rand() * 2)
+      for (let k = 0; k < count && made < perIsle; k++) {
+        const height = k === 0 ? 16 + rand() * 10 : 8 + rand() * 7
+        const r = height * 0.42
+        const along = d + k * (12 + rand() * 6)
+        const side = (rand() - 0.5) * 12
+        const x = isle.x + Math.cos(a) * along - Math.sin(a) * side,
+          z = isle.z + Math.sin(a) * along + Math.cos(a) * side
+        if (!clearOf(x, z, r)) {
+          if (k === 0) break // no room for the big one: no group here
+          continue
+        }
+        stacks.push({ x, z, r, height })
+        made++
+      }
+    }
+  }
+  return stacks
+}
+
 export interface Hull {
   readonly position: { x: number; z: number }
   speed: number
@@ -89,6 +150,7 @@ export interface Hull {
 
 export class Archipelago {
   readonly isles: Isle[]
+  readonly stacks: Stack[]
   // Unit direction the storm waves travel in.
   readonly leeX: number
   readonly leeZ: number
@@ -99,6 +161,7 @@ export class Archipelago {
     this.isles = isles
     this.leeX = leeX / length
     this.leeZ = leeZ / length
+    this.stacks = seaStacks(isles, this.leeX, this.leeZ)
   }
 
   // 1 on open water, down to RESIDUAL in the deepest lee.
@@ -117,6 +180,17 @@ export class Archipelago {
       if (distance >= limit || distance === 0) continue
       hull.position.x = isle.x + (dx / distance) * limit
       hull.position.z = isle.z + (dz / distance) * limit
+      hit = true
+    }
+    // Stacks: the boat stops against them, no damage.
+    for (const s of this.stacks) {
+      const dx = hull.position.x - s.x
+      const dz = hull.position.z - s.z
+      const distance = Math.hypot(dx, dz)
+      const limit = s.r + clearance * 0.6
+      if (distance >= limit || distance === 0) continue
+      hull.position.x = s.x + (dx / distance) * limit
+      hull.position.z = s.z + (dz / distance) * limit
       hit = true
     }
     if (hit) hull.speed *= 0.6

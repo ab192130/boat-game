@@ -115,6 +115,7 @@ async function launch() {
   ocean.sea.rogue.nz = -archipelago.leeZ
   world.uLee.value.set(archipelago.leeX, archipelago.leeZ)
   archipelago.isles.forEach((isle, i) => world.uIsles.value[i].set(isle.x, isle.z, isle.radius, 0))
+  archipelago.stacks.forEach((s, i) => world.uStacks.value[i].set(s.x, s.z, s.r, 0))
   world.uShore.value = shoreTexture(archipelago.isles)
   world.uShoreSdf.value = shoreDistanceTexture(archipelago.isles)
   world.uLines.value = waveLinesTexture()

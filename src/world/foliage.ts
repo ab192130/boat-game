@@ -26,6 +26,17 @@ const PALM_BARK = [lin(0x936040), lin(0x805238)]
 const FRONDS_IN = [0x347234, 0x367b43, 0x448333].map(lin)
 const FRONDS_OUT = [0x6eaa29, 0x83bf38, 0x479633, 0x449643, 0x79ad21].map(lin)
 const COCONUT = lin(0x957023)
+const STONES = [0x897669, 0x75666a, 0x675f61, 0x786c65, 0x635664].map(lin)
+const MOSS = lin(0x658142)
+const MOSS_TOP = lin(0x829c39)
+// Sea-stack moss: a little deeper and less acid than the beach boulders'.
+const STACK_MOSS = lin(0x5a7438)
+const STACK_MOSS_TOP = lin(0x6c8a3a)
+// Wet, darkened rock at the foot, where the swell washes.
+const WET_ROCK = lin(0x3e3538)
+// Mostly dark red-brown pebbles, the odd pale shell.
+const SHELLS = [0x8a5a48, 0x6e4a40, 0xa06a52, 0x7c5a50, 0x8a5a48, 0xe7d2b0].map(lin)
+const DRIFTWOOD = [lin(0xa8957a), lin(0x8f7c66), lin(0xb5a68f)]
 
 export class Foliage {
   private pos: number[] = []
@@ -190,6 +201,60 @@ export class Foliage {
       this.blade(q, a, s * (1 - t * 0.47), s * (0.52 + t * 0.98), s * (1.21 - t * 0.52), s * 0.136, this.pick(t < 0.3 ? FRONDS_IN : FRONDS_OUT), 12, true)
     }
     for (let i = 0; i < 4; i++) this.oval(add(q, polar(i * 2, h * 0.03, -h * 0.025)), h * 0.025, h * 0.032, h * 0.026, COCONUT, 5, 3)
+  }
+
+  // A chunky boulder of four stacked, jittered rings closing to a point,
+  // half-width w, height h, half-depth d; optionally with a mossy cap.
+  // stack: sea-stack colouring, deeper moss and a dark wet foot.
+  rock(w: number, h: number, d: number, moss: boolean, stack = false) {
+    const c = this.pick(STONES)
+    const num = 8
+    const a0 = this.R(0, Math.PI * 2),
+      tx = this.R(-0.32, 0.32),
+      tz = this.R(-0.29, 0.29)
+    const rings: V[][] = []
+    for (let i = 0; i < 4; i++) {
+      const ring: V[] = []
+      for (let j = 0; j < num; j++) {
+        const a = a0 + (j * Math.PI * 2) / num
+        const r = [0.97, 1, 0.81, 0.57][i] * this.R(0.85, 1.1)
+        const t = [-0.45, 0.28, 0.82, 1][i] + this.R(-0.07, 0.07)
+        ring.push([w * (Math.sin(a) * r + t * tx), t * h, d * (Math.cos(a) * r + t * tz)])
+      }
+      rings.push(ring)
+    }
+    const apex: V = [tx * w, h * 1.07, tz * d]
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < num; j++) {
+        const k = (j + 1) % num
+        const [a, b, q, e] = [rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]]
+        const mossSide = stack ? STACK_MOSS : MOSS
+        const foot = stack ? WET_ROCK : mul(c, 0.72)
+        const color = mul(i === 0 ? foot : moss && i === 2 ? mossSide : c, this.R(0.85, 1.12))
+        this.tri(a, b, q, color)
+        this.tri(a, q, e, mul(color, 1.04))
+        if (i === 2) this.tri(e, q, apex, moss ? (stack ? STACK_MOSS_TOP : MOSS_TOP) : mul(c, 1.15))
+      }
+  }
+
+  // A few flat pebbles (and the odd shell) over a patch about 2.5 m across.
+  shells(count: number) {
+    for (let i = 0; i < count; i++) {
+      const r = this.R(0.1, 0.3)
+      this.oval([this.R(-1.25, 1.25), 0, this.R(-1.25, 1.25)], r, r * 0.35, r * 0.81, this.pick(SHELLS), 4, 2)
+    }
+  }
+
+  // Sun-bleached driftwood lying on the sand along +Z, length 1, with a
+  // stub of a branch.
+  driftwood() {
+    const c = this.pick(DRIFTWOOD)
+    const bend = this.R(-0.06, 0.06)
+    const mid: V = [bend, 0.03, 0.5]
+    this.tube([0, 0.04, 0], mid, 0.06, 0.055, c, 6)
+    this.tube(mid, [-bend, 0.03, 1], 0.055, 0.035, mul(c, 0.95), 6)
+    const side = this.rand() < 0.5 ? -1 : 1
+    this.tube(add(mid, [0, 0, -0.1]), add(mid, [side * 0.22, 0.05, 0.12]), 0.03, 0.012, mul(c, 0.9), 5)
   }
 
   geometry() {

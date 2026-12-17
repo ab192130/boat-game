@@ -79,6 +79,12 @@ void main() {
 }`
 
 const groundFragment = common + shadowChunk + `
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + 1.), f.x), f.y);
+}
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec3 vDay;
@@ -94,7 +100,15 @@ void main() {
   float bolt = sat(dot(n, normalize(uBolt))) * .9 + .25;
   vec3 color = rock * (moon + whiteFlash * uFlash * bolt * 3.2);
   float shadow = dayK() > 0. ? sunShadow(vPos, n, .15) : 1.;
-  color = mix(color, dayLitShadow(vDay, n, mix(.38, 1., shadow), .02 + .98 * shadow), dayK());
+  // Sand: a fine grain, and a darker wet band at the waterline that rises
+  // and falls with the lapping water.
+  vec3 day = vDay;
+  float sandy = smoothstep(0., .06, vDay.r - vDay.g) * smoothstep(.25, .4, vDay.r);
+  float grain = gNoise(vPos.xz * 2.3) * .6 + gNoise(vPos.xz * 9.) * .4;
+  day *= mix(1., .9 + .2 * grain, sandy);
+  float lap = .1 * sin(vPos.x * .13 + vPos.z * .09 + uTime * 1.1) + .05 * sin(vPos.x * .5 - uTime * 2.);
+  day *= mix(1., .72 + .28 * smoothstep(.05, .7, vPos.y + lap), sandy);
+  color = mix(color, dayLitShadow(day, n, mix(.38, 1., shadow), .02 + .98 * shadow), dayK());
   color += rock * searchColor * searchlight(vPos) * 6.;
   // A thin rim of surf at the waterline.
   float surf = (1. - smoothstep(0., 1.6, abs(vPos.y - .4))) * (.5 + .5 * sin(vPos.x * .3 + vPos.z * .27 + uTime * 1.3));
@@ -231,6 +245,13 @@ function beachStart(isle: Isle, dx: number, dz: number) {
   const n = noise(isle.x * 0.01 + Math.atan2(dz, dx) * 2.2, isle.z * 0.01)
   return 0.86 - 0.2 * smoothstep(0.25, 0.85, leeward(dx, dz)) + (n - 0.5) * 0.06
 }
+// True on the open sand, past the grass edge (see groundColour).
+export function isSand(isle: Isle, x: number, z: number) {
+  const dx = x - isle.x,
+    dz = z - isle.z
+  const u = Math.hypot(dx, dz) / (isle.radius * shoreFactor(isle, Math.atan2(dz, dx)))
+  return u > beachStart(isle, dx, dz) + 0.03
+}
 export function islandHeight(isle: Isle, x: number, z: number) {
   const dx = x - isle.x,
     dz = z - isle.z
@@ -249,12 +270,14 @@ export function islandHeight(isle: Isle, x: number, z: number) {
 // Daylight albedo of the ground: sand, dry sand, sparse grass, grass. The
 // border wanders with noise and passes through a dry, sparse band, so it
 // never reads as a ruled line.
-const SAND = [0.62, 0.54, 0.4],
-  WET = [0.44, 0.38, 0.29],
-  DRY = [0.48, 0.44, 0.27],
-  SPARSE = [0.22, 0.27, 0.1],
-  GRASS = [0.08, 0.16, 0.055],
-  DEEP = [0.05, 0.11, 0.045]
+// Warm golden sand in two tones laid in soft wavy bands (after Tidebound).
+const SAND_A = [0.66, 0.47, 0.2],
+  SAND_B = [0.72, 0.62, 0.38],
+  WET = [0.42, 0.31, 0.17],
+  DRY = [0.52, 0.45, 0.24],
+  SPARSE = [0.2, 0.32, 0.07],
+  GRASS = [0.06, 0.24, 0.04],
+  DEEP = [0.035, 0.15, 0.03]
 function mix3(a: number[], b: number[], t: number) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
@@ -265,7 +288,8 @@ function groundColour(isle: Isle, x: number, y: number, z: number) {
   const edge = beachStart(isle, dx, dz) - 0.02
   const wander = (noise(x * 0.035, z * 0.035) - 0.5) * 0.18 + (noise(x * 0.12, z * 0.12) - 0.5) * 0.07
   const g = 1 - smoothstep(edge - 0.15, edge + 0.06, u + wander)
-  let c = mix3(SAND, DRY, smoothstep(0, 0.3, g))
+  const band = 0.49 + 0.24 * Math.sin(x * 0.48 + z * 0.12) + 0.24 * Math.sin(z * 0.62)
+  let c = mix3(mix3(SAND_A, SAND_B, band), DRY, smoothstep(0, 0.3, g))
   c = mix3(c, SPARSE, smoothstep(0.25, 0.6, g))
   c = mix3(c, GRASS, smoothstep(0.55, 0.9, g))
   c = mix3(c, DEEP, smoothstep(0.85, 1, g) * noise(x * 0.06 + 7, z * 0.06))
